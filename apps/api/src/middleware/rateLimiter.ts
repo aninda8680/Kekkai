@@ -115,3 +115,12 @@ export const deviceApproveLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   keyGenerator: (req) => `device-approve:${keyGenerator(req as any)}`,
 });
+
+/** Invite preview & accept/decline endpoints — rate-limited by IP. */
+export const inviteLimiter = rateLimit({
+  ...sharedOpts,
+  max: 30,
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (req) => `invite:${req.ip || 'unknown'}`,
+});
+

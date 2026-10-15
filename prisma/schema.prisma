@@ -12,6 +12,7 @@ model User {
   id                    String          @id @default(uuid())
   email                 String          @unique
   username              String?         @unique
+  usernameChangedAt     DateTime?
   passwordHash          String
   emailVerified         Boolean         @default(false)
   emailVerifyToken      String?         @unique
@@ -30,6 +31,8 @@ model User {
   deviceCodes           DeviceCode[]
   serviceTokens         ServiceToken[]
   webSessions           WebSession[]
+  invitesSent           Invite[]        @relation("InvitedByUser")
+  invitesAccepted       Invite[]        @relation("AcceptedByUser")
 }
 
 model RefreshToken {
@@ -147,6 +150,7 @@ model Project {
   environments  Environment[]
   members       ProjectMember[]
   serviceTokens ServiceToken[]
+  invites       Invite[]
 }
 
 model ProjectMember {
@@ -154,11 +158,35 @@ model ProjectMember {
   projectId             String
   userId                String
   role                  String                  // OWNER | ADMIN | DEVELOPER | VIEWER
+  createdAt             DateTime                @default(now())
   project               Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user                  User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   environmentGrants     EnvironmentMemberGrant[]
 
   @@unique([projectId, userId])
+}
+
+model Invite {
+  id             String    @id @default(uuid())
+  projectId      String
+  email          String    // lowercased
+  role           String    // ADMIN | DEVELOPER | VIEWER
+  environmentIds String[]  @default([])
+  tokenHash      String    @unique // SHA-256
+  invitedById    String
+  status         String    @default("PENDING") // PENDING | ACCEPTED | REVOKED | EXPIRED | DECLINED
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  acceptedById   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invitedBy      User      @relation("InvitedByUser", fields: [invitedById], references: [id], onDelete: Cascade)
+  acceptedBy     User?     @relation("AcceptedByUser", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([email, status])
+  @@index([projectId, status])
 }
 
 // ─── Environments ──────────────────────────────────────────────────────────

@@ -1,10 +1,14 @@
 'use client';
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { registerUser } from "../actions";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
-export default function RegisterPage() {
+function RegisterForm() {
+  const searchParams = useSearchParams();
+  const returnTo = searchParams.get('returnTo') || '';
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -22,6 +26,11 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen bg-bg-primary text-text-primary font-sans flex flex-col items-center justify-center p-6 relative overflow-hidden selection:bg-brand-soft selection:text-brand-dark">
+      {/* Top Controls */}
+      <div className="absolute top-6 right-6 z-20 flex items-center gap-3">
+        <ThemeToggle />
+      </div>
+
       {/* Main Content */}
       <main className="flex-1 flex items-center justify-center p-6 relative overflow-hidden w-full">
         {/* Pixel Art / Geometric Accents matching hero */}
@@ -59,11 +68,12 @@ export default function RegisterPage() {
                   Create Account
                 </h1>
                 <p className="text-text-secondary text-sm leading-relaxed">
-                  Join CLOAK-ENV to securely manage zero-trust developer secret vaults.
+                  Join CLOAK-ENV to securely manage developer secret vaults.
                 </p>
               </div>
 
               <form action={handleSubmit} className="space-y-5">
+                {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
                 {error && (
                   <div className="bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-mono p-3 border-l-4 border-l-red-500 flex items-center gap-2">
                     <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -81,9 +91,10 @@ export default function RegisterPage() {
                     name="username"
                     type="text"
                     required
+                    disabled={loading}
                     pattern="^[a-zA-Z0-9_.-]{2,30}$"
                     title="2 to 30 characters (letters, numbers, hyphens, and underscores)"
-                    className="w-full bg-bg-primary border border-border-primary px-4 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all"
+                    className="w-full bg-bg-primary border border-border-primary px-4 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all disabled:opacity-60"
                     placeholder="developer_username"
                   />
                 </div>
@@ -96,7 +107,8 @@ export default function RegisterPage() {
                     name="email"
                     type="email"
                     required
-                    className="w-full bg-bg-primary border border-border-primary px-4 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all"
+                    disabled={loading}
+                    className="w-full bg-bg-primary border border-border-primary px-4 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all disabled:opacity-60"
                     placeholder="developer@company.com"
                   />
                 </div>
@@ -110,7 +122,8 @@ export default function RegisterPage() {
                       name="password"
                       type={showPassword ? "text" : "password"}
                       required
-                      className="w-full bg-bg-primary border border-border-primary pl-4 pr-11 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all"
+                      disabled={loading}
+                      className="w-full bg-bg-primary border border-border-primary pl-4 pr-11 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all disabled:opacity-60"
                       placeholder="••••••••••••••••"
                     />
                     <button
@@ -142,7 +155,8 @@ export default function RegisterPage() {
                       name="confirmPassword"
                       type={showConfirmPassword ? "text" : "password"}
                       required
-                      className="w-full bg-bg-primary border border-border-primary pl-4 pr-11 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all"
+                      disabled={loading}
+                      className="w-full bg-bg-primary border border-border-primary pl-4 pr-11 py-3 text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary font-mono text-sm transition-all disabled:opacity-60"
                       placeholder="••••••••••••••••"
                     />
                     <button
@@ -168,16 +182,26 @@ export default function RegisterPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-text-primary text-bg-primary hover:bg-brand-primary hover:text-white font-mono text-sm font-bold uppercase py-3.5 px-6 border-brutal shadow-brutal active:translate-y-0.5 active:shadow-none transition-all pixel-corners disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed mt-6"
+                  className="w-full bg-text-primary text-bg-primary hover:bg-brand-primary hover:text-white font-mono text-sm font-bold uppercase py-3.5 px-6 border-brutal shadow-brutal active:translate-y-0.5 active:shadow-none transition-all pixel-corners disabled:opacity-75 cursor-pointer disabled:cursor-not-allowed mt-6 flex items-center justify-center gap-2.5 min-h-[50px]"
                 >
-                  {loading ? "Creating account..." : "Sign Up →"}
+                  {loading ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4 text-current shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      <span className="tracking-wider">Creating account...</span>
+                    </>
+                  ) : (
+                    "Sign Up →"
+                  )}
                 </button>
 
                 <div className="pt-4 border-t border-border-primary text-center">
                   <p className="font-mono text-xs text-text-secondary">
                     Already have an account?{" "}
                     <Link
-                      href="/login"
+                      href={returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"}
                       className="text-brand-primary hover:text-brand-dark font-bold underline-offset-4 hover:underline"
                     >
                       Log in →
@@ -190,5 +214,17 @@ export default function RegisterPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-bg-primary text-text-primary font-mono flex items-center justify-center">
+        Loading...
+      </div>
+    }>
+      <RegisterForm />
+    </Suspense>
   );
 }

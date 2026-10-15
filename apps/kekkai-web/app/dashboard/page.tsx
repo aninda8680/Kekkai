@@ -62,7 +62,6 @@ export default async function DashboardPage() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-0.5">
                 <h4 className="font-display font-bold uppercase text-text-primary text-xs tracking-tight">CLI-First By Design</h4>
-                <span className="font-mono text-[9px] text-brand-dark bg-brand-soft px-1.5 py-0.5 uppercase border border-brand-primary/20 font-bold">Zero-Trust</span>
               </div>
               <p className="text-[11px] text-text-secondary font-sans leading-tight">
                 Values decrypt only in terminal. Decrypt directly using:

@@ -5,6 +5,8 @@ import {
   refresh,
   logout,
   getMe,
+  updateProfile,
+  changePassword,
   verifyEmail,
   deviceCodeInitiate,
   deviceCodePoll,
@@ -20,6 +22,8 @@ router.post('/login', authLimiter, login);
 router.post('/refresh', authLimiter, refresh);
 router.post('/logout', authLimiter, logout);
 router.get('/me', authLimiter, requireAuth, getMe);
+router.patch('/profile', authLimiter, requireAuth, updateProfile);
+router.post('/change-password', authLimiter, requireAuth, changePassword);
 router.get('/verify-email', authLimiter, verifyEmail);
 
 // Device-code flow

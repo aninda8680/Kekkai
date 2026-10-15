@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { HeroTerminal } from "@/components/marketing/HeroTerminal";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 
 export default function Home() {
@@ -23,8 +24,9 @@ export default function Home() {
             <Link href="/docs" className="text-text-secondary hover:text-text-primary transition-colors">Docs</Link>
           </nav> */}
 
-          <div className="flex items-center gap-4 sm:gap-6">
-            <Link href="https://github.com/aninda8680/Kekkai" target="_blank" rel="noopener" className="text-text-secondary hover:text-text-primary transition-colors">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <ThemeToggle />
+            <Link href="https://github.com/aninda8680/Kekkai" target="_blank" rel="noopener" className="text-text-secondary hover:text-text-primary transition-colors p-1" title="GitHub Repository">
               <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
               </svg>
@@ -53,7 +55,7 @@ export default function Home() {
               </h1>
               
               <p className="text-lg md:text-xl text-text-secondary max-w-xl mb-12 font-sans leading-relaxed">
-                A zero-trust secret and environment management platform. 
+                A secure secret and environment management platform. 
                 Synchronize across your team and inject directly into runtime. 
                 Stop shipping your <code className="font-mono bg-bg-secondary px-1 py-0.5 text-text-primary">.env</code> file.
               </p>
@@ -66,7 +68,7 @@ export default function Home() {
               
               <div className="mt-8 flex gap-6 font-mono text-xs text-text-muted uppercase tracking-wider">
                 <span className="flex items-center gap-1.5"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"></polyline></svg> CLI-FIRST</span>
-                <span className="flex items-center gap-1.5"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"></polyline></svg> ZERO-TRUST</span>
+                <span className="flex items-center gap-1.5"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"></polyline></svg> ENCRYPTED</span>
                 <span className="flex items-center gap-1.5"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"></polyline></svg> OPEN SOURCE</span>
               </div>
             </div>
@@ -103,7 +105,7 @@ export default function Home() {
               </div>
               <p className="text-sm font-sans text-text-secondary max-w-xs">
                 Secure environment management for developers.
-                Zero-trust, CLI-first, professional grade.
+                Encrypted, CLI-first, professional grade.
               </p>
             </div>
             

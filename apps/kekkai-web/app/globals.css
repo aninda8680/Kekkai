@@ -28,7 +28,7 @@
 }
 
 :root {
-  /* LIGHT THEME */
+  /* LIGHT THEME (White background, Black text) */
   --bg-primary: #F5F5F0;
   --bg-surface: #FFFFFF;
   --bg-secondary: #EEF0E9;
@@ -40,6 +40,7 @@
   
   --border-primary: #D7DBD3;
   
+  /* Green brand color kept identical in both themes */
   --brand-primary: #2E7547;
   --brand-dark: #173B29;
   --brand-bright: #4D9B63;
@@ -49,32 +50,8 @@
   --accent-orange: #D98955;
 }
 
-@media (prefers-color-scheme: dark) {
-  .system-theme {
-    /* DARK THEME */
-    --bg-primary: #090B0A;
-    --bg-surface: #101410;
-    --bg-secondary: #151A16;
-    --bg-elevated: #151A16;
-    
-    --text-primary: #F0F1E9;
-    --text-secondary: #9AA19A;
-    --text-muted: #626860;
-    
-    --border-primary: #293029;
-    
-    --brand-primary: #76C58B;
-    --brand-dark: #173B29;
-    --brand-bright: #4D9B63;
-    --brand-soft: #1D3827;
-    
-    --accent-yellow: #E7D87C;
-    --accent-orange: #D98955;
-  }
-}
-
 .dark {
-  /* DARK THEME */
+  /* DARK THEME (Black background, White text - white to black & vice versa) */
   --bg-primary: #090B0A;
   --bg-surface: #101410;
   --bg-secondary: #151A16;
@@ -86,10 +63,11 @@
   
   --border-primary: #293029;
   
-  --brand-primary: #76C58B;
-  --brand-dark: #173B29;
+  /* Green kept as it is in both themes */
+  --brand-primary: #2E7547;
+  --brand-dark: #DCEBDD;
   --brand-bright: #4D9B63;
-  --brand-soft: #1D3827;
+  --brand-soft: #173322;
   
   --accent-yellow: #E7D87C;
   --accent-orange: #D98955;

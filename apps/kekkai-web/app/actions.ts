@@ -110,6 +110,7 @@ async function apiGet(path: string) {
 export async function login(formData: FormData) {
   const email = formData.get('email') as string;
   const password = formData.get('password') as string;
+  const returnTo = (formData.get('returnTo') as string) || '/dashboard';
 
   let res: Response;
   try {
@@ -137,7 +138,7 @@ export async function login(formData: FormData) {
     maxAge: 15 * 60, // 15 min (matches JWT TTL)
   });
 
-  redirect('/dashboard');
+  redirect(returnTo.startsWith('/') ? returnTo : '/dashboard');
 }
 
 export async function registerUser(formData: FormData) {
@@ -182,6 +183,58 @@ export async function logout() {
   const cookieStore = await cookies();
   cookieStore.delete('cloak-env_access_token');
   redirect('/login');
+}
+
+export async function getCurrentUser() {
+  return apiGet('/auth/me');
+}
+
+export async function updateProfile(username: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  try {
+    const res = await apiFetch('/api/auth/profile', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ username }),
+    });
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { error: data?.error || 'Failed to update profile' };
+    }
+    return { success: true, user: data.user, message: data.message };
+  } catch {
+    return { error: 'Could not connect to authentication server' };
+  }
+}
+
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  try {
+    const res = await apiFetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { error: data?.error || 'Failed to change password' };
+    }
+    return { success: true, message: data.message || 'Password changed successfully' };
+  } catch {
+    return { error: 'Could not connect to authentication server' };
+  }
 }
 
 // ─── Projects ──────────────────────────────────────────────────────────────
@@ -253,6 +306,27 @@ export async function getAuditLogs(projectId?: string, page = 1, limit = 50) {
   const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (projectId) qs.set('projectId', projectId);
   return apiGet(`/audit?${qs}`);
+}
+
+export async function deleteAuditLogs(projectId?: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  const res = await apiFetch(`/api/audit${qs}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+
+  if (res.status === 401) redirect('/login');
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    return { error: data?.error || 'Failed to delete audit logs' };
+  }
+  return res.json();
 }
 
 // ─── Device code approval (web only) ──────────────────────────────────────
@@ -347,3 +421,166 @@ export async function revokeServiceToken(projectId: string, tokenId: string) {
   if (!res.ok) return { error: 'Failed to revoke token' };
   return { success: true };
 }
+
+// ─── Team Invites & Members ────────────────────────────────────────────────
+
+export async function getInvitePreview(token: string) {
+  try {
+    const res = await apiFetch(`/api/invites/${encodeURIComponent(token)}`, {
+      cache: 'no-store',
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { error: data?.error || 'Invitation not found or invalid' };
+    }
+    return { invite: data.invite };
+  } catch {
+    return { error: 'Could not connect to server' };
+  }
+}
+
+export async function acceptInvite(inviteToken: string) {
+  const token = await getToken();
+  if (!token) return { unauthenticated: true };
+
+  try {
+    const res = await apiFetch(`/api/invites/${encodeURIComponent(inviteToken)}/accept`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { 
+        error: data?.error || 'Failed to accept invitation',
+        status: res.status,
+      };
+    }
+    return { success: true, project: data.project, membership: data.membership };
+  } catch {
+    return { error: 'Could not connect to server' };
+  }
+}
+
+export async function declineInvite(inviteToken: string) {
+  try {
+    const res = await apiFetch(`/api/invites/${encodeURIComponent(inviteToken)}/decline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { error: data?.error || 'Failed to decline invitation' };
+    }
+    return { success: true };
+  } catch {
+    return { error: 'Could not connect to server' };
+  }
+}
+
+export async function getProjectInvites(projectId: string) {
+  const data = await apiGet(`/projects/${projectId}/invites`);
+  return data?.invites ?? [];
+}
+
+export async function createProjectInvite(
+  projectId: string,
+  email: string,
+  role: string,
+  environmentIds?: string[]
+) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/invites`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ email, role, environmentIds }),
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to send invitation' };
+  }
+  return { success: true, invite: data.invite, isResend: data.isResend };
+}
+
+export async function resendProjectInvite(projectId: string, inviteId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/invites/${inviteId}/resend`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to resend invitation' };
+  }
+  return { success: true, invite: data.invite };
+}
+
+export async function revokeProjectInvite(projectId: string, inviteId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/invites/${inviteId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to revoke invitation' };
+  }
+  return { success: true };
+}
+
+export async function getProjectMembers(projectId: string) {
+  const data = await apiGet(`/projects/${projectId}/members`);
+  return data?.members ?? [];
+}
+
+export async function updateProjectMemberRole(projectId: string, userId: string, role: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/members/${userId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ role }),
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to update member role' };
+  }
+  return { success: true, member: data.member };
+}
+
+export async function removeProjectMember(projectId: string, userId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/members/${userId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to remove member' };
+  }
+  return { success: true };
+}
+

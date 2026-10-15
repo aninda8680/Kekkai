@@ -61,7 +61,7 @@ export default async function SecretsPage({ params }: PageProps) {
           !
         </div>
         <div className="text-[11px] leading-tight">
-          <strong>ZERO-TRUST POSTURE:</strong> Secret values never render in a browser. &ldquo;Copy CLI command&rdquo; to decrypt safely in your local shell.
+          <strong>SECURITY NOTICE:</strong> Secret values never render in a browser. &ldquo;Copy CLI command&rdquo; to decrypt safely in your local shell.
         </div>
       </div>
 

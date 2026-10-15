@@ -525,7 +525,7 @@ export const logout = async (req: Request, res: Response) => {
 export const getMe = async (req: AuthRequest, res: Response) => {
   let user = await prisma.user.findUnique({
     where: { id: req.user!.id },
-    select: { id: true, email: true, username: true, emailVerified: true, totpEnabled: true, createdAt: true },
+    select: { id: true, email: true, username: true, usernameChangedAt: true, emailVerified: true, totpEnabled: true, createdAt: true },
   });
   if (!user) return res.status(404).json({ error: 'User not found' });
   if (!user.username) {
@@ -534,13 +534,108 @@ export const getMe = async (req: AuthRequest, res: Response) => {
       user = await prisma.user.update({
         where: { id: user.id },
         data: { username: fallbackUsername },
-        select: { id: true, email: true, username: true, emailVerified: true, totpEnabled: true, createdAt: true },
+        select: { id: true, email: true, username: true, usernameChangedAt: true, emailVerified: true, totpEnabled: true, createdAt: true },
       });
     } catch {
       user = { ...user, username: fallbackUsername };
     }
   }
   return res.json(user);
+};
+
+// ─── Update Profile (Username) ───────────────────────────────────────────
+
+const UpdateProfileSchema = z.object({
+  username: z.string().min(2, 'Username must be at least 2 characters').max(30).regex(/^[a-zA-Z0-9_.-]+$/, 'Username can only contain letters, numbers, hyphens, and underscores'),
+});
+
+export const updateProfile = async (req: AuthRequest, res: Response) => {
+  const parsed = UpdateProfileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input' });
+  }
+
+  const { username } = parsed.data;
+  const userId = req.user!.id;
+
+  const currentUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, username: true, usernameChangedAt: true },
+  });
+  if (!currentUser) return res.status(404).json({ error: 'User not found' });
+
+  // If already set to this username
+  if (currentUser.username?.toLowerCase() === username.toLowerCase()) {
+    return res.json({ message: 'Username is unchanged', user: currentUser });
+  }
+
+  // 30 days restriction: username can only be changed once in 30 days
+  if (currentUser.usernameChangedAt) {
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    const timeSinceChange = Date.now() - currentUser.usernameChangedAt.getTime();
+    if (timeSinceChange < thirtyDaysMs) {
+      const remainingDays = Math.ceil((thirtyDaysMs - timeSinceChange) / (24 * 60 * 60 * 1000));
+      return res.status(400).json({
+        error: `Username can only be changed once every 30 days. You can change it again in ${remainingDays} day${remainingDays === 1 ? '' : 's'}.`,
+        nextAllowedAt: new Date(currentUser.usernameChangedAt.getTime() + thirtyDaysMs).toISOString(),
+        remainingDays,
+      });
+    }
+  }
+
+  const existing = await prisma.user.findFirst({
+    where: {
+      username: { equals: username, mode: 'insensitive' },
+      NOT: { id: userId },
+    },
+  });
+  if (existing) {
+    return res.status(409).json({ error: 'An account with this username already exists' });
+  }
+
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      username,
+      usernameChangedAt: new Date(),
+    },
+    select: { id: true, email: true, username: true, usernameChangedAt: true, emailVerified: true, totpEnabled: true, createdAt: true },
+  });
+
+  return res.json({ message: 'Profile updated successfully', user });
+};
+
+// ─── Change Password ──────────────────────────────────────────────────────
+
+const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+});
+
+export const changePassword = async (req: AuthRequest, res: Response) => {
+  const parsed = ChangePasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input' });
+  }
+
+  const { currentPassword, newPassword } = parsed.data;
+  const userId = req.user!.id;
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return res.status(404).json({ error: 'User not found' });
+
+  const valid = await verifyPassword(user.passwordHash, currentPassword);
+  if (!valid) {
+    return res.status(400).json({ error: 'Current password is incorrect' });
+  }
+
+  const newHash = await hashPassword(newPassword);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: newHash },
+  });
+
+  return res.json({ message: 'Password updated successfully' });
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────

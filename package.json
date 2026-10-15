@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
+    "publish:cli": "npm publish -w cloak-env",
     "dev": "concurrently \"npm run dev -w @cloak-env/api\" \"npm run dev -w cloak-env-web\"",
     "dev:all": "docker-compose up -d --wait && npx prisma generate && npx prisma db push --accept-data-loss && npm run dev",
     "test": "npm run test --workspaces --if-present",

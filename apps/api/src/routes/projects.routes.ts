@@ -1,5 +1,14 @@
 import { Router } from 'express';
-import { getProjects, createProject, getProject, inviteTeamMember } from '../controllers/projects.controller';
+import { getProjects, createProject, getProject } from '../controllers/projects.controller';
+import {
+  createInviteHandler,
+  listInvitesHandler,
+  resendInviteHandler,
+  revokeInviteHandler,
+  listMembersHandler,
+  updateMemberRoleHandler,
+  removeMemberHandler,
+} from '../controllers/invites.controller';
 import { listEnvironments, createEnvironment, cloneEnvironment } from '../controllers/environments.controller';
 import { listSecrets, upsertSecret, deleteSecret, revealSecret, getSecretHistory, rollbackSecret } from '../controllers/secrets.controller';
 import { requireAuth, requireCliToken } from '../middleware/auth';
@@ -14,7 +23,19 @@ router.use(generalLimiter);
 router.get('/', getProjects);
 router.post('/', createProject);
 router.get('/:projectId', getProject);
-router.post('/:projectId/members', inviteTeamMember);
+
+// ── Invites ──
+router.post('/:projectId/invites', createInviteHandler);
+router.get('/:projectId/invites', listInvitesHandler);
+router.post('/:projectId/invites/:inviteId/resend', resendInviteHandler);
+router.delete('/:projectId/invites/:inviteId', revokeInviteHandler);
+
+// ── Members ──
+router.get('/:projectId/members', listMembersHandler);
+router.patch('/:projectId/members/:userId', updateMemberRoleHandler);
+router.delete('/:projectId/members/:userId', removeMemberHandler);
+// Legacy compatibility
+router.post('/:projectId/members', createInviteHandler);
 
 // ── Environments ──
 router.get('/:projectId/environments', listEnvironments);

@@ -50,11 +50,11 @@ export function HeroTerminal() {
   }, []);
 
   return (
-    <div className="w-full font-mono text-sm md:text-base text-left bg-text-primary text-bg-primary min-h-[320px] p-8 flex flex-col">
+    <div className="w-full font-mono text-sm md:text-base text-left bg-bg-surface text-text-primary min-h-[320px] p-8 flex flex-col">
       {/* Terminal Body */}
       <div className="flex-1">
-        <div className="text-text-primary">
-          <span className="text-brand-primary mr-2">~</span>
+        <div>
+          <span className="text-brand-primary font-bold mr-2">~</span>
           {isTyping ? (
             <>
               {typedText}

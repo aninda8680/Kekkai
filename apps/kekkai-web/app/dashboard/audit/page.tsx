@@ -1,5 +1,6 @@
 import React from 'react';
 import { getAuditLogs } from '@/app/actions';
+import { DeleteAuditLogsButton } from './DeleteAuditLogsButton';
 
 export default async function AuditLogsPage({
   searchParams,
@@ -16,18 +17,23 @@ export default async function AuditLogsPage({
 
   return (
     <div className="max-w-6xl mx-auto space-y-4">
-      <div className="pb-3 md:pb-4 border-b border-border-primary">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="font-mono text-[10px] font-bold text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase">
-            COMPLIANCE // AUDIT
-          </span>
+      <div className="pb-3 md:pb-4 border-b border-border-primary flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="font-mono text-[10px] font-bold text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase pixel-corners">
+              COMPLIANCE // AUDIT
+            </span>
+          </div>
+          <h1 className="text-xl md:text-2xl lg:text-3xl font-display font-extrabold uppercase tracking-tight text-text-primary">
+            Audit Logs
+          </h1>
+          <p className="text-text-secondary text-xs sm:text-sm font-sans mt-0.5">
+            Immutable cryptographic log of all access events. Values are never recorded to preserve ledger integrity.
+          </p>
         </div>
-        <h1 className="text-xl md:text-2xl lg:text-3xl font-display font-extrabold uppercase tracking-tight text-text-primary">
-          Audit Logs
-        </h1>
-        <p className="text-text-secondary text-xs sm:text-sm font-sans mt-0.5">
-          Immutable cryptographic log of all access events. Values are never recorded to preserve zero-trust integrity.
-        </p>
+        <div className="shrink-0">
+          <DeleteAuditLogsButton disabled={logs.length === 0} />
+        </div>
       </div>
 
       <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">

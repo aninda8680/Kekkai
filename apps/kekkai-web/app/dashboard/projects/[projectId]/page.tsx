@@ -67,6 +67,18 @@ export default async function ProjectOverviewPage({
 
         <div className="flex items-center gap-3">
           <Link
+            href={`/dashboard/projects/${project.id}/settings/members`}
+            className="font-mono text-xs font-bold uppercase px-3.5 py-2 border-brutal bg-bg-surface hover:bg-bg-secondary text-text-primary shadow-brutal transition-all pixel-corners flex items-center gap-2"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            Members & Invites
+          </Link>
+          <Link
             href={`/dashboard/projects/${project.id}/settings/tokens`}
             className="font-mono text-xs font-bold uppercase px-3.5 py-2 border-brutal bg-bg-surface hover:bg-bg-secondary text-text-primary shadow-brutal transition-all pixel-corners flex items-center gap-2"
           >
@@ -123,7 +135,7 @@ function OnboardingWizard({ projectName }: { projectName: string }) {
           number={2} 
           title="Authenticate" 
           command="cloak-env auth login" 
-          desc="Opens a browser window for zero-trust device authorization."
+          desc="Opens a browser window for secure device authorization."
         />
         <Step 
           number={3} 

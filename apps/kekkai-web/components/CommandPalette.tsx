@@ -76,7 +76,7 @@ export function CommandPalette({ projects }: { projects: any[] }) {
                 onSelect={() => { router.push('/dashboard/settings'); setOpen(false); }}
                 className="px-3 py-2 text-xs font-mono text-text-primary hover:bg-brand-soft hover:text-brand-dark cursor-pointer flex items-center mb-1 pixel-corners transition-colors"
               >
-                Sessions & Authorized Devices
+                Profile & Settings (Username, Devices, Password)
               </Command.Item>
             </Command.Group>
 

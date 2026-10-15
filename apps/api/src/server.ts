@@ -54,6 +54,7 @@ import syncRoutes from './routes/sync.routes';
 import auditRoutes from './routes/audit.routes';
 import tokensRoutes from './routes/tokens.routes';
 import sessionsRoutes from './routes/sessions.routes';
+import invitesRoutes from './routes/invites.routes';
 import prisma from './db/prisma';
 
 const app = express();
@@ -109,6 +110,8 @@ app.use('/api/projects', projectsRoutes);
 app.use('/api/sync', syncRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/sessions', sessionsRoutes);
+app.use('/api/invites', invitesRoutes);
+app.use('/invites', invitesRoutes);
 app.use('/api', tokensRoutes);  // /api/projects/:projectId/tokens
 
 // ── Health / Readiness ──

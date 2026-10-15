@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { approveDeviceCode } from '@/app/actions';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 function DeviceLoginForm() {
   const searchParams = useSearchParams();
@@ -47,6 +48,11 @@ function DeviceLoginForm() {
 
   return (
     <div className="min-h-screen bg-bg-primary text-text-primary font-sans flex flex-col items-center justify-center p-6 relative overflow-hidden selection:bg-brand-soft selection:text-brand-dark">
+      {/* Top Controls */}
+      <div className="absolute top-6 right-6 z-20 flex items-center gap-3">
+        <ThemeToggle />
+      </div>
+
       {/* Main Content */}
       <main className="flex-1 flex items-center justify-center p-6 relative overflow-hidden w-full">
         {/* Pixel Art Accents */}
@@ -174,9 +180,19 @@ function DeviceLoginForm() {
                     <button
                       type="submit"
                       disabled={loading || userCode.length < 9 || !password}
-                      className="w-full bg-text-primary text-bg-primary hover:bg-brand-primary hover:text-white font-mono text-sm font-bold uppercase py-3.5 px-6 border-brutal shadow-brutal active:translate-y-0.5 active:shadow-none transition-all pixel-corners disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2 mt-6"
+                      className="w-full bg-text-primary text-bg-primary hover:bg-brand-primary hover:text-white font-mono text-sm font-bold uppercase py-3.5 px-6 border-brutal shadow-brutal active:translate-y-0.5 active:shadow-none transition-all pixel-corners disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2.5 min-h-[50px] mt-6"
                     >
-                      {loading ? 'Authorizing CLI...' : 'Authorize CLI Device →'}
+                      {loading ? (
+                        <>
+                          <svg className="animate-spin h-4 w-4 text-current shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                          </svg>
+                          <span className="tracking-wider">Authorizing CLI...</span>
+                        </>
+                      ) : (
+                        'Authorize CLI Device →'
+                      )}
                     </button>
                   </form>
                 </>
