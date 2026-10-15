@@ -31,17 +31,34 @@ const LOCAL_CONFIG_FILE = '.cloak-env/config.json';
 /**
  * Single source of truth for the CLOAK-ENV host.
  * Priority order:
- *  1. GHOST_ENV_HOST env var (overrides everything)
- *  2. GHOST_ENV_API_URL env var (legacy, deprecated)
- *  3. config.host (saved after cloak-env auth login)
- *  4. config.apiUrl (legacy, migrated on first read)
- *  5. Default production host
+ *  1. --host flag (passed at runtime or via runAuthLogin)
+ *  2. CLOAK_ENV_HOST env var
+ *  3. GHOST_ENV_HOST env var (deprecated fallback with one-time warning)
+ *  4. Per-project .cloak-env/config.json host
+ *  5. config.host (saved after cloak-env auth login in ~/.cloak-env/config.json)
+ *  6. Default production host
  */
 const DEFAULT_HOST = 'https://cloak-env.onrender.com';
+let runtimeHostOverride: string | undefined;
+let warnedGhostEnvHost = false;
+let warnedGhostEnvToken = false;
+
+function setRuntimeHost(host?: string): void {
+  if (host) runtimeHostOverride = host.trim();
+}
 
 function getHost(): string {
-  if (process.env.GHOST_ENV_HOST) return process.env.GHOST_ENV_HOST.trim();
-  if (process.env.GHOST_ENV_API_URL) return process.env.GHOST_ENV_API_URL.trim();  // legacy compat
+  if (runtimeHostOverride) return runtimeHostOverride;
+  if (process.env.CLOAK_ENV_HOST) return process.env.CLOAK_ENV_HOST.trim();
+  if (process.env.GHOST_ENV_HOST) {
+    if (!warnedGhostEnvHost) {
+      console.warn(chalk.yellow('⚠ Warning: GHOST_ENV_HOST is deprecated. Use CLOAK_ENV_HOST.'));
+      warnedGhostEnvHost = true;
+    }
+    return process.env.GHOST_ENV_HOST.trim();
+  }
+  const local = loadLocalConfig();
+  if (local?.host) return local.host.trim();
   const config = loadGlobalConfig();
   if (config.host) return config.host.trim();
   if (config.apiUrl) return config.apiUrl.trim();  // migrate legacy apiUrl transparently
@@ -73,6 +90,8 @@ interface LocalConfig {
   projectName: string;
   environmentId: string;
   environmentName: string;
+  host?: string;
+  vaultRevision?: number | string;
 }
 
 // ─── Config Helpers ────────────────────────────────────────────────────────
@@ -110,14 +129,26 @@ function saveLocalConfig(config: LocalConfig): void {
   fs.writeFileSync(LOCAL_CONFIG_FILE, JSON.stringify(config, null, 2));
 }
 
-function requireToken(): string {
-  if (process.env.GHOST_ENV_TOKEN) return process.env.GHOST_ENV_TOKEN;
+function getToken(): string | undefined {
+  if (process.env.CLOAK_ENV_TOKEN) return process.env.CLOAK_ENV_TOKEN.trim();
+  if (process.env.GHOST_ENV_TOKEN) {
+    if (!warnedGhostEnvToken) {
+      console.warn(chalk.yellow('⚠ Warning: GHOST_ENV_TOKEN is deprecated. Use CLOAK_ENV_TOKEN.'));
+      warnedGhostEnvToken = true;
+    }
+    return process.env.GHOST_ENV_TOKEN.trim();
+  }
   const config = loadGlobalConfig();
-  if (!config.accessToken) {
+  return config.accessToken;
+}
+
+function requireToken(): string {
+  const token = getToken();
+  if (!token) {
     console.error(chalk.red('✗ Not logged in. Run: cloak-env auth login'));
     process.exit(1);
   }
-  return config.accessToken;
+  return token;
 }
 
 function requireLocalConfig(): LocalConfig {
@@ -132,11 +163,79 @@ function requireLocalConfig(): LocalConfig {
 function getOptionalLocalConfig(): LocalConfig | null {
   const config = loadLocalConfig();
   if (!config) {
-    if (process.env.GHOST_ENV_TOKEN) return null; // allow fallback for service tokens
+    if (getToken()) return null; // allow fallback for service tokens
     console.error(chalk.red('✗ No project linked. Run: cloak-env init'));
     process.exit(1);
   }
   return config;
+}
+
+// ─── Environment & Diff Helpers ──────────────────────────────────────────
+
+async function resolveEnvironment(
+  token: string,
+  local: LocalConfig,
+  envOverride?: string
+): Promise<{ id: string; name: string }> {
+  if (!envOverride) {
+    return { id: local.environmentId, name: local.environmentName };
+  }
+  const envRes = await apiFetch(`/api/projects/${local.projectId}/environments`, {}, token);
+  if (!envRes.ok) {
+    console.error(chalk.red(`✗ Failed to fetch environments for project '${local.projectName}'`));
+    process.exit(1);
+  }
+  const envs: Array<{ id: string; name: string }> = await envRes.json();
+  const found = envs.find((e) => e.name.toLowerCase() === envOverride.toLowerCase() || e.id === envOverride);
+  if (!found) {
+    console.error(chalk.red(`✗ Environment '${envOverride}' not found in project '${local.projectName}'.`));
+    console.error(chalk.gray(`Available environments: ${envs.map((e) => e.name).join(', ')}`));
+    process.exit(1);
+  }
+  return found;
+}
+
+interface SecretDiffItem {
+  key: string;
+  status: 'added' | 'removed' | 'changed' | 'unchanged';
+}
+
+interface SecretComparison {
+  items: SecretDiffItem[];
+  added: string[];    // in vault, not local
+  removed: string[];  // in local, not in vault
+  changed: string[];  // in both, values differ
+  unchanged: string[];// in both, values match
+}
+
+function compareSecrets(
+  local: Record<string, string>,
+  remote: Record<string, string>
+): SecretComparison {
+  const allKeys = Array.from(new Set([...Object.keys(local), ...Object.keys(remote)])).sort();
+  const items: SecretDiffItem[] = [];
+  const added: string[] = [];
+  const removed: string[] = [];
+  const changed: string[] = [];
+  const unchanged: string[] = [];
+
+  for (const key of allKeys) {
+    if (!(key in local)) {
+      items.push({ key, status: 'added' });
+      added.push(key);
+    } else if (!(key in remote)) {
+      items.push({ key, status: 'removed' });
+      removed.push(key);
+    } else if (local[key] !== remote[key]) {
+      items.push({ key, status: 'changed' });
+      changed.push(key);
+    } else {
+      items.push({ key, status: 'unchanged' });
+      unchanged.push(key);
+    }
+  }
+
+  return { items, added, removed, changed, unchanged };
 }
 
 // ─── API Helpers ───────────────────────────────────────────────────────────
@@ -154,7 +253,8 @@ async function apiFetch(
   let res = await fetch(`${getApiUrl()}${endpoint}`, { ...options, headers });
 
   // Auto-refresh on 401 (once), unless using a static service token override
-  if (res.status === 401 && token && !process.env.GHOST_ENV_TOKEN) {
+  const isStaticToken = !!(process.env.CLOAK_ENV_TOKEN || process.env.GHOST_ENV_TOKEN);
+  if (res.status === 401 && token && !isStaticToken) {
     const config = loadGlobalConfig();
     if (config.refreshToken) {
       // Use the new /oauth/token/refresh endpoint; fall back to legacy /api/auth/refresh
@@ -192,8 +292,12 @@ async function apiFetch(
 function isInGitignore(pattern: string): boolean {
   const gitignorePath = path.join(process.cwd(), '.gitignore');
   if (!fs.existsSync(gitignorePath)) return false;
+  const cleanPattern = pattern.replace(/^\//, '').replace(/\/$/, '');
   const content = fs.readFileSync(gitignorePath, 'utf8');
-  return content.split('\n').some((line) => line.trim() === pattern || line.trim() === `/${pattern}`);
+  return content.split('\n').some((line) => {
+    const cleanLine = line.trim().replace(/^\//, '').replace(/\/$/, '');
+    return cleanLine === cleanPattern;
+  });
 }
 
 function warnGitignore(file: string): void {
@@ -257,18 +361,14 @@ const authCmd = program.command('auth').description('Manage authentication');
 
 async function runAuthLogin(opts: {
   noBrowser?: boolean;
-  local?: boolean;
   api?: string;
   host?: string;
 }) {
   // ── Resolve the host for this session ──
-  let sessionHost: string | undefined;
-  if (opts.host)  sessionHost = opts.host;
-  if (opts.api)   sessionHost = opts.api;   // --api is a legacy alias for --host
-  if (opts.local) sessionHost = 'http://localhost:4000';
-
+  const sessionHost = opts.host || opts.api;
   if (sessionHost) {
-    process.env.GHOST_ENV_HOST = sessionHost;
+    setRuntimeHost(sessionHost);
+    process.env.CLOAK_ENV_HOST = sessionHost;
   }
 
   const apiUrl = getApiUrl();
@@ -294,7 +394,7 @@ async function runAuthLogin(opts: {
     }
     initData = await res.json();
   } catch {
-    spinner.fail('Cannot reach CLOAK-ENV server. Check your connection or run with --local.');
+    spinner.fail(`Cannot reach CLOAK-ENV server at ${apiUrl}. Check your connection or pass --host <url>.`);
     process.exit(1);
   }
 
@@ -307,7 +407,7 @@ async function runAuthLogin(opts: {
   const serverInterval = initData.interval || 5;
   // The server knows the correct frontend URL — always use it for the browser
   const browserUrl     = initData.verification_uri || initData.verificationUrl
-    || (opts.local ? 'http://localhost:3000/login/device' : 'https://cloak-env-env.vercel.app/login/device');
+    || `${apiUrl.replace(/\/api$/, '')}/login/device`;
 
   // ── Step 2: Display GitHub-style prompt ──
   console.log('');
@@ -432,8 +532,6 @@ authCmd
   .command('login')
   .description('Authenticate with CLOAK-ENV (device-code flow — no password in CLI)')
   .option('--no-browser', 'Print the URL instead of opening a browser')
-  .option('--local',      'Use local development server (http://localhost:4000)')
-  .option('--api <url>',  'Use a custom API URL (deprecated: use --host)')
   .option('--host <url>', 'Use a custom CLOAK-ENV host URL')
   .action(async (opts) => runAuthLogin(opts));
 
@@ -442,15 +540,12 @@ authCmd
 authCmd
   .command('status')
   .description('Show current authentication state')
-  .option('-v, --verbose', 'Show full session details (host, status, token expiry)')
-  .action(async (opts) => {
+  .action(async () => {
     const config = loadGlobalConfig();
+    const local = loadLocalConfig();
+    const token = getToken();
 
-    console.log('');
-    console.log(chalk.bold('CLOAK-ENV Authentication'));
-    console.log('');
-
-    if (!config.accessToken) {
+    if (!token) {
       console.log(chalk.yellow('Not authenticated.'));
       console.log('');
       console.log('Run:');
@@ -462,36 +557,38 @@ authCmd
 
     const username = config.user?.username || config.username || chalk.gray('(unknown)');
     const email    = config.user?.email || config.email || chalk.gray('(unknown)');
+    const host     = getHost();
 
-    const label = (s: string) => chalk.bold(s.padEnd(12));
-    console.log(`${label('Username')}${username}`);
-    console.log(`${label('Email')}${email}`);
+    let statusLine = chalk.green('Authenticated');
+    let expiresLine = '';
 
-    if (opts.verbose) {
-      const host = config.host || config.apiUrl || DEFAULT_HOST;
-      let statusLine: string;
-      let expiresLine = '';
-
-      if (config.expiresAt) {
-        const minsLeft = Math.round((config.expiresAt - Date.now()) / 60_000);
-        if (minsLeft > 0) {
-          statusLine  = chalk.green('Authenticated');
-          expiresLine = minsLeft === 1 ? 'in 1 minute'
-            : minsLeft < 60 ? `in ${minsLeft} minutes`
-            : `in ${Math.round(minsLeft / 60)} hours`;
-        } else {
-          statusLine  = chalk.yellow('Token expired (will auto-refresh on next command)');
-          expiresLine = 'expired';
-        }
+    if (config.expiresAt) {
+      const minsLeft = Math.round((config.expiresAt - Date.now()) / 60_000);
+      if (minsLeft > 0) {
+        statusLine  = chalk.green('Authenticated');
+        expiresLine = minsLeft === 1 ? 'in 1 minute'
+          : minsLeft < 60 ? `in ${minsLeft} minutes`
+          : `in ${Math.round(minsLeft / 60)} hours`;
       } else {
-        statusLine = chalk.green('Authenticated');
+        statusLine  = chalk.yellow('Token expired (will auto-refresh on next command)');
+        expiresLine = 'expired';
       }
-
-      console.log(`${label('Host')}${chalk.cyan(host)}`);
-      console.log(`${label('Status')}${statusLine}`);
-      if (expiresLine) console.log(`${label('Expires')}${expiresLine}`);
     }
 
+    const label = (s: string) => chalk.bold(s.padEnd(16));
+    console.log('');
+    console.log(chalk.bold('CLOAK-ENV Authentication Status'));
+    console.log('');
+    console.log(`${label('Account')}${username} <${email}>`);
+    console.log(`${label('Host')}${chalk.cyan(host)}`);
+    console.log(`${label('Status')}${statusLine}`);
+    if (expiresLine) console.log(`${label('Token Expires')}${expiresLine}`);
+    if (local) {
+      console.log(`${label('Active Project')}${chalk.bold(local.projectName)} (${local.projectId})`);
+      console.log(`${label('Environment')}${chalk.bold(local.environmentName)}`);
+    } else {
+      console.log(`${label('Active Project')}${chalk.gray('None (run `cloak-env init`)')}`);
+    }
     console.log('');
   });
 
@@ -637,7 +734,7 @@ program
     const projects = await res.json();
 
     if (projects.length === 0) {
-      console.log(chalk.yellow('No projects yet. Create one with: cloak-env project create'));
+      console.log(chalk.yellow('No projects yet. Create one with: cloak-env projects create'));
       return;
     }
 
@@ -673,26 +770,41 @@ program
 
 // ─── PUSH ─────────────────────────────────────────────────────────────────
 
+// ─── PUSH ─────────────────────────────────────────────────────────────────
+
 program
   .command('push')
   .description('Upload local .env to CLOAK-ENV vault (with diff preview)')
-  .option('--env <file>', '.env file to push', '.env')
+  .option('-f, --file <file>', 'Path to local env file', '.env')
+  .option('-e, --env <nameOrFile>', 'Environment name (overrides linked environment)')
   .option('--yes', 'Skip confirmation prompt')
   .action(async (opts) => {
     const token = requireToken();
     const local = requireLocalConfig();
 
-    warnGitignore('.env');
+    let filePath = opts.file || '.env';
+    let envOverride: string | undefined = opts.env;
+
+    if (opts.env && (opts.env.includes('.') || opts.env.includes('/') || opts.env.includes('\\'))) {
+      // TODO(remove in next release)
+      console.warn(chalk.yellow('⚠ Warning: Passing a file path to --env is deprecated. Use --file <path> for file paths and --env <name> for environment names.'));
+      filePath = opts.env;
+      envOverride = undefined;
+    }
+
+    const targetEnv = await resolveEnvironment(token, local, envOverride);
+
+    warnGitignore(filePath);
     warnGitignore('.cloak-env');
 
-    if (!fs.existsSync(opts.env)) {
-      console.error(chalk.red(`✗ File not found: ${opts.env}`));
+    if (!fs.existsSync(filePath)) {
+      console.error(chalk.red(`✗ File not found: ${filePath}`));
       process.exit(1);
     }
 
-    const localSecrets = parseEnvFile(opts.env);
+    const localSecrets = parseEnvFile(filePath);
     if (Object.keys(localSecrets).length === 0) {
-      console.log(chalk.yellow('No secrets found in .env file.'));
+      console.log(chalk.yellow(`No secrets found in ${filePath}.`));
       return;
     }
 
@@ -701,14 +813,14 @@ program
     const res = await apiFetch('/api/sync/push', {
       method: 'POST',
       body: JSON.stringify({
-        environmentId: local.environmentId,
+        environmentId: targetEnv.id,
         secrets: Object.entries(localSecrets).map(([key, value]) => ({ key, value })),
       }),
     }, token);
     spinner.stop();
 
     if (!res.ok) {
-      const err = await res.json();
+      const err = await res.json().catch(() => ({}));
       console.error(chalk.red(`✗ ${err.error || 'Push failed'}`));
       process.exit(1);
     }
@@ -716,7 +828,7 @@ program
     const { diff } = await res.json();
 
     // Display diff
-    console.log(chalk.bold(`\nComparing local .env against vault (${local.environmentName})...\n`));
+    console.log(chalk.bold(`\nComparing ${filePath} against vault (${local.projectName} / ${targetEnv.name})...\n`));
     for (const { key, status } of diff) {
       if (status === 'added') console.log(`  ${chalk.green('+')} ${chalk.green(key.padEnd(30))} ${chalk.gray('(new)')}`);
       else if (status === 'changed') console.log(`  ${chalk.yellow('~')} ${chalk.yellow(key.padEnd(30))} ${chalk.gray('(changed)')}`);
@@ -730,7 +842,7 @@ program
     }
 
     console.log('');
-    const proceed = opts.yes || await confirm(`Push ${toUpload.length} change(s) to ${chalk.bold(local.environmentName)}?`);
+    const proceed = opts.yes || await confirm(`Push ${toUpload.length} change(s) to ${chalk.bold(local.projectName)} [${chalk.bold(targetEnv.name)}]?`);
     if (!proceed) { console.log(chalk.gray('Push cancelled.')); return; }
 
     // Re-push only changed/new secrets
@@ -741,7 +853,7 @@ program
     const pushRes = await apiFetch('/api/sync/push', {
       method: 'POST',
       body: JSON.stringify({
-        environmentId: local.environmentId,
+        environmentId: targetEnv.id,
         secrets: Object.entries(changed).map(([key, value]) => ({ key, value })),
       }),
     }, token);
@@ -766,16 +878,38 @@ program
 program
   .command('pull')
   .description('Pull vault secrets into local .env (with diff preview)')
-  .option('--env <file>', 'Target .env file', '.env')
+  .option('-f, --file <file>', 'Target .env file', '.env')
+  .option('-e, --env <nameOrFile>', 'Environment name (overrides linked environment)')
   .option('--dry-run', 'Show diff without writing')
   .option('--yes', 'Skip confirmation')
   .action(async (opts) => {
     const token = requireToken();
     const local = getOptionalLocalConfig();
-    warnGitignore('.env');
+
+    let filePath = opts.file || '.env';
+    let envOverride: string | undefined = opts.env;
+
+    if (opts.env && (opts.env.includes('.') || opts.env.includes('/') || opts.env.includes('\\'))) {
+      // TODO(remove in next release)
+      console.warn(chalk.yellow('⚠ Warning: Passing a file path to --env is deprecated. Use --file <path> for file paths and --env <name> for environment names.'));
+      filePath = opts.env;
+      envOverride = undefined;
+    }
+
+    warnGitignore(filePath);
+
+    let targetEnvId = local?.environmentId;
+    let targetEnvName = local?.environmentName || 'Service Token Environment';
+    let projectName = local?.projectName || 'Project';
+
+    if (local && envOverride) {
+      const resolved = await resolveEnvironment(token, local, envOverride);
+      targetEnvId = resolved.id;
+      targetEnvName = resolved.name;
+    }
 
     const spinner = ora('Fetching secrets...').start();
-    const body = local ? JSON.stringify({ environmentId: local.environmentId }) : '{}';
+    const body = targetEnvId ? JSON.stringify({ environmentId: targetEnvId }) : '{}';
     const res = await apiFetch('/api/sync/pull', {
       method: 'POST',
       body,
@@ -783,43 +917,35 @@ program
     spinner.stop();
 
     if (!res.ok) {
-      console.error(chalk.red('✗ Pull failed: ' + (await res.json()).error || 'Unknown error'));
+      const err = await res.json().catch(() => ({}));
+      console.error(chalk.red('✗ Pull failed: ' + (err.error || 'Unknown error')));
       process.exit(1);
     }
 
     const { secrets: remote } = await res.json();
-    const current = parseEnvFile(opts.env);
+    const current = parseEnvFile(filePath);
 
-    // Compute diff
-    const allKeys = new Set([...Object.keys(remote), ...Object.keys(current)]);
-    const diff: { key: string; status: string }[] = [];
-    for (const key of allKeys) {
-      if (!(key in current)) diff.push({ key, status: 'added' });
-      else if (!(key in remote)) diff.push({ key, status: 'removed' });
-      else if (current[key] !== remote[key]) diff.push({ key, status: 'changed' });
-      else diff.push({ key, status: 'unchanged' });
-    }
+    // Compute diff using shared comparison function
+    const comp = compareSecrets(current, remote);
+    const changesCount = comp.added.length + comp.removed.length + comp.changed.length;
 
-    const changes = diff.filter((d) => d.status !== 'unchanged');
-
-    const envName = local ? local.environmentName : 'Service Token Environment';
-    console.log(chalk.bold(`\nVault (${envName}) vs local ${opts.env}:\n`));
-    for (const { key, status } of diff) {
-      if (status === 'added') console.log(`  ${chalk.green('+')} ${chalk.green(key.padEnd(30))} ${chalk.gray('(new from vault)')}`);
-      else if (status === 'changed') console.log(`  ${chalk.yellow('~')} ${chalk.yellow(key.padEnd(30))} ${chalk.gray('(differs)')}`);
-      else if (status === 'removed') console.log(`  ${chalk.red('-')} ${chalk.red(key.padEnd(30))} ${chalk.gray('(not in vault)')}`);
-      else console.log(`  ${chalk.gray('=')} ${chalk.gray(key.padEnd(30))} ${chalk.gray('(unchanged)')}`);
+    console.log(chalk.bold(`\nVault (${projectName} / ${targetEnvName}) vs local ${filePath}:\n`));
+    for (const item of comp.items) {
+      if (item.status === 'added') console.log(`  ${chalk.green('+')} ${chalk.green(item.key.padEnd(30))} ${chalk.gray('(new from vault)')}`);
+      else if (item.status === 'changed') console.log(`  ${chalk.yellow('~')} ${chalk.yellow(item.key.padEnd(30))} ${chalk.gray('(differs)')}`);
+      else if (item.status === 'removed') console.log(`  ${chalk.red('-')} ${chalk.red(item.key.padEnd(30))} ${chalk.gray('(not in vault)')}`);
+      else console.log(`  ${chalk.gray('=')} ${chalk.gray(item.key.padEnd(30))} ${chalk.gray('(unchanged)')}`);
     }
 
     if (opts.dryRun) { console.log(chalk.gray('\n[dry-run] No files written.')); return; }
-    if (changes.length === 0) { console.log(chalk.gray('\nAlready up to date.')); return; }
+    if (changesCount === 0) { console.log(chalk.gray('\nAlready up to date.')); return; }
 
     console.log('');
-    const proceed = opts.yes || await confirm(`Write ${Object.keys(remote).length} secrets to ${opts.env}?`);
+    const proceed = opts.yes || await confirm(`Write ${Object.keys(remote).length} secrets to ${filePath} (${projectName} / ${targetEnvName})?`);
     if (!proceed) { console.log(chalk.gray('Pull cancelled.')); return; }
 
-    writeEnvFile(opts.env, remote);
-    console.log(chalk.green(`\n✓ ${opts.env} written (${Object.keys(remote).length} secrets, permissions 0600)`));
+    writeEnvFile(filePath, remote);
+    console.log(chalk.green(`\n✓ ${filePath} written (${Object.keys(remote).length} secrets, permissions 0600)`));
   });
 
 // ─── RUN ──────────────────────────────────────────────────────────────────
@@ -827,15 +953,29 @@ program
 program
   .command('run')
   .description('Run a command with secrets injected (never written to disk)')
-  .option('--env-name <name>', 'Environment name (overrides linked environment)')
+  .option('-e, --env <name>', 'Environment name (overrides linked environment)')
+  .option('--env-name <name>', '[Deprecated] Use --env <name>')
   .allowExcessArguments(true)
   .argument('<command...>', 'Command to run')
   .action(async (commandArgs, opts) => {
     const token = requireToken();
     const local = getOptionalLocalConfig();
 
+    let envOverride = opts.env;
+    if (opts.envName) {
+      // TODO(remove in next release)
+      console.warn(chalk.yellow('⚠ Warning: --env-name is deprecated. Use --env <name>.'));
+      envOverride = envOverride || opts.envName;
+    }
+
+    let targetEnvId = local?.environmentId;
+    if (local && envOverride) {
+      const resolved = await resolveEnvironment(token, local, envOverride);
+      targetEnvId = resolved.id;
+    }
+
     const spinner = ora('Fetching secrets...').start();
-    const body = local ? JSON.stringify({ environmentId: local.environmentId }) : '{}';
+    const body = targetEnvId ? JSON.stringify({ environmentId: targetEnvId }) : '{}';
     const res = await apiFetch('/api/sync/pull', {
       method: 'POST',
       body,
@@ -861,7 +1001,9 @@ program
 program
   .command('status')
   .description('Show project link, drift, and last sync')
-  .action(async () => {
+  .option('-e, --env <name>', 'Environment name (overrides linked environment)')
+  .option('-f, --file <file>', 'Path to local env file to compare against', '.env')
+  .action(async (opts) => {
     const local = loadLocalConfig();
     if (!local) {
       console.log(chalk.red('✗ Not linked. Run: cloak-env init'));
@@ -869,39 +1011,40 @@ program
     }
 
     const token = requireToken();
+    const targetEnv = await resolveEnvironment(token, local, opts.env);
+    const filePath = opts.file || '.env';
 
     console.log(chalk.bold('\nProject:     ') + local.projectName);
-    console.log(chalk.bold('Environment: ') + local.environmentName);
+    console.log(chalk.bold('Environment: ') + targetEnv.name);
     console.log(chalk.bold('Linked:      ') + chalk.green('✓') + chalk.gray(' (.cloak-env/config.json)'));
 
-    if (!fs.existsSync('.env')) {
-      console.log(chalk.yellow('\nNo local .env file found. Run: cloak-env pull'));
+    if (!fs.existsSync(filePath)) {
+      console.log(chalk.yellow(`\nNo local ${filePath} file found. Run: cloak-env pull`));
       return;
     }
 
     const spinner = ora('Checking drift...').start();
     const res = await apiFetch('/api/sync/pull', {
       method: 'POST',
-      body: JSON.stringify({ environmentId: local.environmentId }),
+      body: JSON.stringify({ environmentId: targetEnv.id }),
     }, token);
     spinner.stop();
 
     if (!res.ok) { console.log(chalk.yellow('\nCould not reach API.')); return; }
 
     const { secrets: remote } = await res.json();
-    const current = parseEnvFile('.env');
+    const current = parseEnvFile(filePath);
+    const comp = compareSecrets(current, remote);
 
-    const added = Object.keys(remote).filter((k) => !(k in current)).length;
-    const removed = Object.keys(current).filter((k) => !(k in remote)).length;
-    const changed = Object.keys(remote).filter((k) => k in current && current[k] !== remote[k]).length;
+    console.log(chalk.bold(`\nLocal ${filePath} vs vault (${local.projectName} / ${targetEnv.name}):`));
+    if (comp.changed.length) console.log(`  ${chalk.yellow('~')} ${comp.changed.length} changed`);
+    if (comp.added.length)   console.log(`  ${chalk.green('+')} ${comp.added.length} new`);
+    if (comp.removed.length) console.log(`  ${chalk.red('-')} ${comp.removed.length} removed`);
+    if (!comp.changed.length && !comp.added.length && !comp.removed.length) {
+      console.log(`  ${chalk.green('=')} In sync`);
+    }
 
-    console.log(chalk.bold('\nLocal .env vs vault:'));
-    if (changed) console.log(`  ${chalk.yellow('~')} ${changed} changed`);
-    if (added) console.log(`  ${chalk.green('+')} ${added} new`);
-    if (removed) console.log(`  ${chalk.red('-')} ${removed} removed`);
-    if (!changed && !added && !removed) console.log(`  ${chalk.green('=')} In sync`);
-
-    if (changed || added || removed) {
+    if (comp.changed.length || comp.added.length || comp.removed.length) {
       console.log(chalk.gray('\n  Run `cloak-env diff` for details, or `cloak-env push` / `cloak-env pull` to reconcile.'));
     }
   });
@@ -911,32 +1054,44 @@ program
 program
   .command('diff')
   .description('Show diff between local .env and vault without pushing or pulling')
-  .action(async () => {
+  .option('-e, --env <name>', 'Environment name (overrides linked environment)')
+  .option('-f, --file <file>', 'Path to local env file to compare against', '.env')
+  .action(async (opts) => {
     const token = requireToken();
     const local = requireLocalConfig();
+    const targetEnv = await resolveEnvironment(token, local, opts.env);
+    const filePath = opts.file || '.env';
 
     const res = await apiFetch('/api/sync/pull', {
       method: 'POST',
-      body: JSON.stringify({ environmentId: local.environmentId }),
+      body: JSON.stringify({ environmentId: targetEnv.id }),
     }, token);
 
     if (!res.ok) { console.error(chalk.red('✗ Failed to fetch vault')); process.exit(1); }
 
     const { secrets: remote } = await res.json();
-    const current = parseEnvFile('.env');
-    const allKeys = new Set([...Object.keys(remote), ...Object.keys(current)]);
+    const current = parseEnvFile(filePath);
+    const comp = compareSecrets(current, remote);
 
-    console.log(chalk.bold(`\nDiff (vault/${local.environmentName} vs local .env):\n`));
+    console.log(chalk.bold(`\nDiff (vault/${local.projectName} [${targetEnv.name}] vs local ${filePath}):\n`));
     let hasChanges = false;
 
-    for (const key of [...allKeys].sort()) {
-      if (!(key in current)) { console.log(chalk.green(`+ ${key}`)); hasChanges = true; }
-      else if (!(key in remote)) { console.log(chalk.red(`- ${key}`)); hasChanges = true; }
-      else if (current[key] !== remote[key]) { console.log(chalk.yellow(`~ ${key}`) + chalk.gray(' (differs)')); hasChanges = true; }
-      else console.log(chalk.gray(`  ${key}`));
+    for (const item of comp.items) {
+      if (item.status === 'added') {
+        console.log(`  ${chalk.green('+')} ${chalk.green(item.key.padEnd(30))} ${chalk.gray('(new from vault)')}`);
+        hasChanges = true;
+      } else if (item.status === 'removed') {
+        console.log(`  ${chalk.red('-')} ${chalk.red(item.key.padEnd(30))} ${chalk.gray('(local only)')}`);
+        hasChanges = true;
+      } else if (item.status === 'changed') {
+        console.log(`  ${chalk.yellow('~')} ${chalk.yellow(item.key.padEnd(30))} ${chalk.gray('(differs)')}`);
+        hasChanges = true;
+      } else {
+        console.log(`  ${chalk.gray('=')} ${chalk.gray(item.key.padEnd(30))} ${chalk.gray('(in sync)')}`);
+      }
     }
 
-    if (!hasChanges) console.log(chalk.green('  No differences — vault and .env are in sync.'));
+    if (!hasChanges) console.log(chalk.green('  No differences — vault and file are in sync.'));
   });
 
 // ─── GET ──────────────────────────────────────────────────────────────────
@@ -1120,42 +1275,55 @@ program
 
 // ─── PROJECTS ─────────────────────────────────────────────────────────────
 
-const projectsCmd = program.command('projects').description('Manage projects');
+const projectCmd = program
+  .command('project')
+  .description('Manage projects');
 
-projectsCmd
-  .command('list')
+projectCmd
+  .command('list', { isDefault: true })
   .description('List all projects you can access')
   .action(async () => {
     const token = requireToken();
     const res = await apiFetch('/api/projects', {}, token);
     const projects: any[] = await res.json();
 
-    if (projects.length === 0) { console.log(chalk.gray('No projects yet.')); return; }
+    if (projects.length === 0) { console.log(chalk.gray('No projects yet. Create one with: cloak-env project create')); return; }
 
     const table = new Table({ head: [chalk.bold('NAME'), chalk.bold('SLUG'), chalk.bold('ENVIRONMENTS')] });
     for (const p of projects) table.push([p.name, p.slug, p.environments.length]);
     console.log(table.toString());
   });
 
-projectsCmd
-  .command('create')
+projectCmd
+  .command('create [name]')
   .description('Create a new project')
-  .action(async () => {
+  .action(async (nameArg) => {
     const token = requireToken();
-    const name = await prompt('Project name: ');
-    const slug = await prompt('Slug (lowercase, hyphens): ');
+    const name = nameArg || await prompt('Project name: ');
+    const defaultSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slugPromptText = defaultSlug ? `Slug (lowercase, hyphens) [${defaultSlug}]: ` : 'Slug (lowercase, hyphens): ';
+    const slugInput = await prompt(slugPromptText);
+    const slug = slugInput.trim() || defaultSlug;
+
     const res = await apiFetch('/api/projects', { method: 'POST', body: JSON.stringify({ name, slug }) }, token);
-    if (!res.ok) { console.error(chalk.red('✗ Failed to create project')); process.exit(1); }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      console.error(chalk.red(`✗ Failed to create project: ${err.error || res.statusText}`));
+      process.exit(1);
+    }
     const p = await res.json();
     console.log(chalk.green(`✓ Project '${p.name}' created with ${p.environments.length} environments.`));
+    console.log(chalk.gray(`  Link this folder with: cloak-env init`));
   });
 
 // ─── ENV ──────────────────────────────────────────────────────────────────
 
-const envCmd = program.command('env').description('Manage environments');
+const envCmd = program
+  .command('env')
+  .description('Manage environments');
 
 envCmd
-  .command('list')
+  .command('list', { isDefault: true })
   .description('List environments in the current project')
   .action(async () => {
     const token = requireToken();
@@ -1181,17 +1349,44 @@ envCmd
   });
 
 envCmd
-  .command('switch <name>')
-  .description('Switch active environment for this directory')
-  .action(async (name) => {
+  .command('switch [name]', { hidden: true })
+  .description('[Removed] Switch active environment')
+  .action(() => {
+    console.error(chalk.red('Removed. Use `--env <name>` or re-run `cloak-env init --force`.'));
+    process.exit(1);
+  });
+
+envCmd
+  .command('clone <sourceEnv> <targetEnv>')
+  .description('Copy all secrets from one environment to another')
+  .option('--yes', 'Skip confirmation diff')
+  .action(async (sourceEnv, targetEnv, opts) => {
     const token = requireToken();
     const local = requireLocalConfig();
-    const res = await apiFetch(`/api/projects/${local.projectId}/environments`, {}, token);
-    const envs: any[] = await res.json();
-    const found = envs.find((e) => e.name === name);
-    if (!found) { console.error(chalk.red(`✗ Environment '${name}' not found`)); process.exit(1); }
-    saveLocalConfig({ ...local, environmentId: found.id, environmentName: found.name });
-    console.log(chalk.green(`✓ Switched to ${name}`));
+
+    const envsRes = await apiFetch(`/api/projects/${local.projectId}/environments`, {}, token);
+    const envs: any[] = await envsRes.json();
+    const src = envs.find((e) => e.name === sourceEnv);
+    const tgt = envs.find((e) => e.name === targetEnv);
+    if (!src) { console.error(chalk.red(`✗ Source environment '${sourceEnv}' not found`)); process.exit(1); }
+    if (!tgt) { console.error(chalk.red(`✗ Target environment '${targetEnv}' not found`)); process.exit(1); }
+
+    const proceed = opts.yes || await confirm(
+      chalk.yellow(`Clone all secrets from '${sourceEnv}' to '${targetEnv}' in ${local.projectName}? This will overwrite existing secrets in ${targetEnv}.`)
+    );
+    if (!proceed) { console.log(chalk.gray('Cancelled.')); return; }
+
+    const spinner = ora('Cloning...').start();
+    const res = await apiFetch(
+      `/api/projects/${local.projectId}/environments/${src.id}/clone`,
+      { method: 'POST', body: JSON.stringify({ targetEnvId: tgt.id }) },
+      token
+    );
+    spinner.stop();
+
+    if (!res.ok) { console.error(chalk.red('✗ Clone failed')); process.exit(1); }
+    const data = await res.json();
+    console.log(chalk.green(`✓ ${data.cloned} secret(s) cloned from ${sourceEnv} → ${targetEnv}`));
   });
 
 // ─── TEAM INVITE ──────────────────────────────────────────────────────────
@@ -1280,51 +1475,38 @@ program
     }
 
     // 3. Token check
-    const config = loadGlobalConfig();
-    if (!config.accessToken) {
+    const token = getToken();
+    if (!token) {
       console.log(chalk.red('✗ Not logged in'));
-      console.log(chalk.gray('  Fix: cloak-env login\n'));
+      console.log(chalk.gray('  Fix: cloak-env auth login\n'));
       issues++;
     } else {
       console.log(chalk.green('✓ CLI token present'));
     }
 
-    // 4. Network reachability
+    // 4. Host in use & reachability
+    const host = getHost();
+    console.log(chalk.bold('Host in use:  ') + chalk.cyan(host));
     try {
-      const res = await fetch(`${getApiUrl()}/health`);
-      if (res.ok) console.log(chalk.green(`✓ API reachable (${getApiUrl()})`));
+      const res = await fetch(`${host}/health`);
+      if (res.ok) console.log(chalk.green(`✓ API reachable (${host})`));
       else { console.log(chalk.red(`✗ API returned ${res.status}`)); issues++; }
     } catch {
-      console.log(chalk.red(`✗ Cannot reach API at ${getApiUrl()}`));
-      console.log(chalk.gray('  Check your internet connection or GHOST_ENV_API_URL env var\n'));
+      console.log(chalk.red(`✗ Cannot reach API at ${host}`));
+      console.log(chalk.gray('  Check your network connection or CLOAK_ENV_HOST env var\n'));
       issues++;
     }
 
-    // 5. Drift check
-    if (local && config.accessToken && fs.existsSync('.env')) {
-      try {
-        const res = await apiFetch('/api/sync/pull', {
-          method: 'POST', body: JSON.stringify({ environmentId: local.environmentId }),
-        }, config.accessToken);
-        if (res.ok) {
-          const { secrets: remote } = await res.json();
-          const current = parseEnvFile('.env');
-          const changedCount = Object.keys(remote).filter(
-            (k) => k in current && current[k] !== remote[k]
-          ).length;
-          if (changedCount > 0) {
-            console.log(chalk.yellow(`⚠ ${changedCount} key(s) differ between local .env and vault`));
-            console.log(chalk.gray('  Run: cloak-env diff\n'));
-            issues++;
-          } else {
-            console.log(chalk.green('✓ Local .env matches vault (no drift)'));
-          }
-        }
-      } catch { /* skip drift check if API unreachable */ }
+    // 5. Windows permission check
+    if (process.platform === 'win32') {
+      console.log(chalk.yellow('⚠ Note: Windows does not enforce POSIX 0600 file permissions. Ensure .env files are in user-restricted directories or use `cloak-env run` for zero-disk execution.'));
     }
 
+    // 6. Drift reminder (moved out of doctor)
+    console.log(chalk.gray('ℹ To check secret drift against the vault, run: cloak-env status'));
+
     console.log('');
-    if (issues === 0) console.log(chalk.green.bold('All checks passed. 🎉'));
+    if (issues === 0) console.log(chalk.green.bold('All setup checks passed. 🎉'));
     else console.log(chalk.red(`${issues} issue(s) found. See fixes above.`));
   });
 
@@ -1372,41 +1554,6 @@ program
       console.log('');
       console.log(chalk.yellow(`${found} potential secret(s) found. Consider: cloak-env push`));
     }
-  });
-
-// ─── CLONE ────────────────────────────────────────────────────────────────
-
-program
-  .command('clone <sourceEnv> <targetEnv>')
-  .description('Copy all secrets from one environment to another')
-  .option('--yes', 'Skip confirmation diff')
-  .action(async (sourceEnv, targetEnv, opts) => {
-    const token = requireToken();
-    const local = requireLocalConfig();
-
-    const envsRes = await apiFetch(`/api/projects/${local.projectId}/environments`, {}, token);
-    const envs: any[] = await envsRes.json();
-    const src = envs.find((e) => e.name === sourceEnv);
-    const tgt = envs.find((e) => e.name === targetEnv);
-    if (!src) { console.error(chalk.red(`✗ Source environment '${sourceEnv}' not found`)); process.exit(1); }
-    if (!tgt) { console.error(chalk.red(`✗ Target environment '${targetEnv}' not found`)); process.exit(1); }
-
-    const proceed = opts.yes || await confirm(
-      chalk.yellow(`Clone all secrets from '${sourceEnv}' to '${targetEnv}'? This will overwrite existing secrets in ${targetEnv}.`)
-    );
-    if (!proceed) { console.log(chalk.gray('Cancelled.')); return; }
-
-    const spinner = ora('Cloning...').start();
-    const res = await apiFetch(
-      `/api/projects/${local.projectId}/environments/${src.id}/clone`,
-      { method: 'POST', body: JSON.stringify({ targetEnvId: tgt.id }) },
-      token
-    );
-    spinner.stop();
-
-    if (!res.ok) { console.error(chalk.red('✗ Clone failed')); process.exit(1); }
-    const data = await res.json();
-    console.log(chalk.green(`✓ ${data.cloned} secret(s) cloned from ${sourceEnv} → ${targetEnv}`));
   });
 
 program.parse();

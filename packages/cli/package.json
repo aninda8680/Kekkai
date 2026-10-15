@@ -1,9 +1,9 @@
 {
   "name": "cloak-env",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "CLOAK-ENV CLI — Secure developer secret vault",
   "bin": {
-    "cloak-env": "./dist/index.js"
+    "cloak-env": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",
