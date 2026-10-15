@@ -54,8 +54,9 @@ export const createInviteHandler = async (req: AuthRequest, res: Response) => {
       metadata: { inviteId: invite.id, role: parsed.data.role, targetEmail: parsed.data.email },
     });
 
+    const webUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
     return res.status(201).json({
-      message: isResend ? 'Invitation updated and resent' : 'Invitation sent successfully',
+      message: isResend ? 'Invitation updated' : 'Invitation created successfully',
       isResend,
       invite: {
         id: invite.id,
@@ -65,6 +66,7 @@ export const createInviteHandler = async (req: AuthRequest, res: Response) => {
         expiresAt: invite.expiresAt,
       },
       token, // returned to caller for UI/CLI wrapping
+      inviteUrl: `${webUrl}/invite/${token}`,
     });
   } catch (err: any) {
     return res.status(err.statusCode || 500).json({ error: err.message });
@@ -115,6 +117,7 @@ export const resendInviteHandler = async (req: AuthRequest, res: Response) => {
       metadata: { inviteId: invite.id, targetEmail: invite.email },
     });
 
+    const webUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
     return res.json({
       message: 'Invitation resent successfully',
       invite: {
@@ -125,6 +128,7 @@ export const resendInviteHandler = async (req: AuthRequest, res: Response) => {
         expiresAt: invite.expiresAt,
       },
       token,
+      inviteUrl: `${webUrl}/invite/${token}`,
     });
   } catch (err: any) {
     return res.status(err.statusCode || 500).json({ error: err.message });
@@ -310,3 +314,64 @@ export const removeMemberHandler = async (req: AuthRequest, res: Response) => {
     return res.status(err.statusCode || 500).json({ error: err.message });
   }
 };
+
+export const listMyPendingInvitesHandler = async (req: AuthRequest, res: Response) => {
+  if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+  if (!user) return res.status(401).json({ error: 'User not found' });
+
+  const invites = await inviteService.getPendingInvitesForUser(user.email);
+  return res.json({
+    invites: invites.map((inv) => ({
+      id: inv.id,
+      email: inv.email,
+      role: inv.role,
+      status: inv.status,
+      expiresAt: inv.expiresAt,
+      createdAt: inv.createdAt,
+      project: inv.project,
+      invitedBy: inv.invitedBy,
+    })),
+  });
+};
+
+export const acceptMyInviteHandler = async (req: AuthRequest, res: Response) => {
+  if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+  if (!user) return res.status(401).json({ error: 'User not found' });
+
+  const { inviteId } = req.params;
+  try {
+    const result = await inviteService.acceptInviteById(inviteId, { id: user.id, email: user.email });
+    writeAuditLog(req, {
+      action: 'invite_accepted',
+      resourceType: 'PROJECT',
+      resourceId: result.projectId,
+      projectId: result.projectId,
+      metadata: { role: result.role, acceptedVia: 'website_dashboard' },
+    });
+    return res.json({ message: 'Invitation accepted successfully', ...result });
+  } catch (err: any) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+};
+
+export const declineMyInviteHandler = async (req: AuthRequest, res: Response) => {
+  if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+  if (!user) return res.status(401).json({ error: 'User not found' });
+
+  const { inviteId } = req.params;
+  try {
+    await inviteService.declineInviteById(inviteId, user.email);
+    writeAuditLog(req, {
+      action: 'invite_declined',
+      resourceType: 'PROJECT',
+      metadata: { inviteId, declinedVia: 'website_dashboard' },
+    });
+    return res.json({ message: 'Invitation declined' });
+  } catch (err: any) {
+    return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+};
+

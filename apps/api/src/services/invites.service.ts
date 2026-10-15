@@ -432,3 +432,82 @@ export async function removeMember(params: {
   await prisma.projectMember.delete({ where: { id: member.id } });
   return { success: true };
 }
+
+export async function getPendingInvitesForUser(userEmail: string) {
+  const email = userEmail.trim().toLowerCase();
+  return prisma.invite.findMany({
+    where: {
+      email,
+      status: 'PENDING',
+      expiresAt: { gt: new Date() },
+    },
+    include: {
+      project: { select: { id: true, name: true, slug: true } },
+      invitedBy: { select: { id: true, email: true, username: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function acceptInviteById(inviteId: string, user: { id: string; email: string }) {
+  const email = user.email.trim().toLowerCase();
+  const invite = await prisma.invite.findUnique({
+    where: { id: inviteId },
+    include: { project: true },
+  });
+
+  if (!invite) throw new InviteServiceError('Invitation not found', 404);
+  if (invite.status !== 'PENDING') throw new InviteServiceError(`Invitation is ${invite.status.toLowerCase()}`, 400);
+  if (invite.expiresAt < new Date()) {
+    await prisma.invite.update({ where: { id: inviteId }, data: { status: 'EXPIRED' } });
+    throw new InviteServiceError('Invitation has expired', 410);
+  }
+  if (invite.email !== email) {
+    throw new InviteServiceError(`This invite was sent to ${maskEmail(invite.email)}. You are logged in as ${maskEmail(email)}.`, 403);
+  }
+
+  // Create membership & mark accepted
+  const existingMember = await prisma.projectMember.findUnique({
+    where: { projectId_userId: { projectId: invite.projectId, userId: user.id } },
+  });
+
+  if (!existingMember) {
+    await prisma.projectMember.create({
+      data: {
+        projectId: invite.projectId,
+        userId: user.id,
+        role: invite.role,
+      },
+    });
+  }
+
+  await prisma.invite.update({
+    where: { id: inviteId },
+    data: {
+      status: 'ACCEPTED',
+      acceptedAt: new Date(),
+      acceptedById: user.id,
+    },
+  });
+
+  return {
+    projectId: invite.projectId,
+    projectName: invite.project.name,
+    projectSlug: invite.project.slug,
+    role: invite.role,
+  };
+}
+
+export async function declineInviteById(inviteId: string, userEmail: string) {
+  const email = userEmail.trim().toLowerCase();
+  const invite = await prisma.invite.findUnique({ where: { id: inviteId } });
+  if (!invite) throw new InviteServiceError('Invitation not found', 404);
+  if (invite.status !== 'PENDING') return;
+  if (invite.email !== email) throw new InviteServiceError('Access denied', 403);
+
+  await prisma.invite.update({
+    where: { id: inviteId },
+    data: { status: 'DECLINED' },
+  });
+}
+

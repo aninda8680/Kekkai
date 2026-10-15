@@ -75,6 +75,8 @@ export function MembersClient({
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [inviteSuccess, setInviteSuccess] = useState('');
+  const [generatedLink, setGeneratedLink] = useState<{ url: string; email: string } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Confirmation / action states
   const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
@@ -101,6 +103,7 @@ export function MembersClient({
     e.preventDefault();
     setInviteError('');
     setInviteSuccess('');
+    setGeneratedLink(null);
     setInviteLoading(true);
 
     const res = await createProjectInvite(
@@ -114,8 +117,18 @@ export function MembersClient({
     if (res.error) {
       setInviteError(res.error);
     } else {
+      const fullUrl = res.inviteUrl
+        ? (res.inviteUrl.startsWith('http') ? res.inviteUrl : `${window.location.origin}${res.inviteUrl}`)
+        : res.token
+        ? `${window.location.origin}/invite/${res.token}`
+        : '';
+
+      if (fullUrl) {
+        setGeneratedLink({ url: fullUrl, email: inviteEmail });
+      }
+
       setInviteSuccess(
-        `Invite ${res.isResend ? 'updated and resent' : 'created'} for ${inviteEmail}. They must accept it via the website dashboard.`
+        `Invite ${res.isResend ? 'updated' : 'created'} for ${inviteEmail}. No email is sent. Share the link below with the user, or they can accept directly from their dashboard.`
       );
       setInviteEmail('');
       setInviteRole('DEVELOPER');
@@ -128,8 +141,8 @@ export function MembersClient({
     }
   };
 
-  const handleResendInvite = async (inviteId: string) => {
-    setActionLoading(`resend-${inviteId}`);
+  const handleGetInviteLink = async (inviteId: string, email: string) => {
+    setActionLoading(`link-${inviteId}`);
     setGeneralError('');
     const res = await resendProjectInvite(projectId, inviteId);
     setActionLoading(null);
@@ -137,6 +150,16 @@ export function MembersClient({
     if (res.error) {
       setGeneralError(res.error);
     } else {
+      const fullUrl = res.inviteUrl
+        ? (res.inviteUrl.startsWith('http') ? res.inviteUrl : `${window.location.origin}${res.inviteUrl}`)
+        : res.token
+        ? `${window.location.origin}/invite/${res.token}`
+        : '';
+
+      if (fullUrl) {
+        setGeneratedLink({ url: fullUrl, email });
+        setIsInviteOpen(true);
+      }
       router.refresh();
     }
   };
@@ -234,8 +257,41 @@ export function MembersClient({
                 Invite Team Member
               </h3>
               <p className="text-text-secondary text-xs font-sans">
-                Team members receive an email with an invite link. They must accept it on the website dashboard to gain access to the vault.
+                Invitations are managed directly on the website (no email is sent). Generate a shareable link or the user can accept it directly from their dashboard.
               </p>
+
+              {generatedLink && (
+                <div className="p-4 bg-brand-soft border-2 border-brand-primary pixel-corners space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-bold uppercase text-brand-dark">
+                      ✓ Shareable Invite Link
+                    </span>
+                    <span className="font-mono text-[10px] text-brand-dark/70 uppercase">Website Only</span>
+                  </div>
+                  <p className="text-xs text-text-secondary">
+                    Copy and send this link directly to <strong className="text-text-primary">{generatedLink.email}</strong>. They can also accept it on their dashboard.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={generatedLink.url}
+                      className="w-full bg-bg-surface border border-border-primary font-mono text-xs px-2.5 py-2 pixel-corners select-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(generatedLink.url);
+                        setCopiedLink(true);
+                        setTimeout(() => setCopiedLink(false), 2000);
+                      }}
+                      className="font-mono text-xs font-bold uppercase bg-brand-primary hover:bg-brand-bright text-white px-3.5 py-2 border-brutal shadow-xs pixel-corners cursor-pointer shrink-0"
+                    >
+                      {copiedLink ? 'Copied!' : 'Copy Link'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {inviteError && (
                 <div className="p-3 bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 font-mono text-xs pixel-corners">
@@ -324,7 +380,7 @@ export function MembersClient({
                   disabled={inviteLoading}
                   className="font-mono text-xs font-bold uppercase bg-brand-primary text-white hover:bg-brand-bright px-5 py-2 border-brutal shadow-brutal pixel-corners cursor-pointer disabled:opacity-60 flex items-center gap-2"
                 >
-                  {inviteLoading ? 'Sending...' : 'Send Invitation →'}
+                  {inviteLoading ? 'Creating...' : 'Generate Invite Link →'}
                 </button>
               </div>
             </form>
@@ -512,11 +568,11 @@ export function MembersClient({
                     {canManage && (
                       <td className="py-3.5 px-4 text-right space-x-2">
                         <button
-                          onClick={() => handleResendInvite(invite.id)}
-                          disabled={actionLoading === `resend-${invite.id}`}
+                          onClick={() => handleGetInviteLink(invite.id, invite.email)}
+                          disabled={actionLoading === `link-${invite.id}`}
                           className="text-text-primary hover:text-brand-primary font-mono text-xs uppercase px-2.5 py-1 bg-bg-secondary hover:bg-bg-primary border border-border-primary pixel-corners cursor-pointer transition-all disabled:opacity-50"
                         >
-                          {actionLoading === `resend-${invite.id}` ? 'Sending...' : 'Resend'}
+                          {actionLoading === `link-${invite.id}` ? 'Generating...' : 'Get Link'}
                         </button>
                         <button
                           onClick={() => handleRevokeInvite(invite.id)}

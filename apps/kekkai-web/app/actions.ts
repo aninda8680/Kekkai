@@ -506,9 +506,15 @@ export async function createProjectInvite(
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    return { error: data?.error || 'Failed to send invitation' };
+    return { error: data?.error || 'Failed to create invitation' };
   }
-  return { success: true, invite: data.invite, isResend: data.isResend };
+  return {
+    success: true,
+    invite: data.invite,
+    isResend: data.isResend,
+    token: data.token,
+    inviteUrl: data.inviteUrl || (data.token ? `/invite/${data.token}` : undefined),
+  };
 }
 
 export async function resendProjectInvite(projectId: string, inviteId: string) {
@@ -522,9 +528,61 @@ export async function resendProjectInvite(projectId: string, inviteId: string) {
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    return { error: data?.error || 'Failed to resend invitation' };
+    return { error: data?.error || 'Failed to get invitation link' };
   }
-  return { success: true, invite: data.invite };
+  return {
+    success: true,
+    invite: data.invite,
+    token: data.token,
+    inviteUrl: data.inviteUrl || (data.token ? `/invite/${data.token}` : undefined),
+  };
+}
+
+export async function getMyPendingInvites() {
+  const token = await getToken();
+  if (!token) return [];
+  try {
+    const res = await apiFetch('/api/invites/my/pending', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    const data = await res.json().catch(() => null);
+    return data?.invites ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function acceptMyInvite(inviteId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+  try {
+    const res = await apiFetch(`/api/invites/my/${inviteId}/accept`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return { error: data?.error || 'Failed to accept invitation' };
+    return { success: true, ...data };
+  } catch {
+    return { error: 'Could not connect to server' };
+  }
+}
+
+export async function declineMyInvite(inviteId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+  try {
+    const res = await apiFetch(`/api/invites/my/${inviteId}/decline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return { error: data?.error || 'Failed to decline invitation' };
+    return { success: true };
+  } catch {
+    return { error: 'Could not connect to server' };
+  }
 }
 
 export async function revokeProjectInvite(projectId: string, inviteId: string) {

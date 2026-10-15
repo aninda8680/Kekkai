@@ -6,13 +6,19 @@
  */
 import Link from "next/link";
 import React from "react";
-import { getProjects } from "../actions";
+import { getProjects, getMyPendingInvites } from "../actions";
+import { PendingInvitesBanner } from "./PendingInvitesBanner";
 
 export default async function DashboardPage() {
-  const projects = await getProjects();
+  const [projects, myInvites] = await Promise.all([
+    getProjects(),
+    getMyPendingInvites().catch(() => []),
+  ]);
 
   return (
     <div className="max-w-6xl mx-auto space-y-5">
+      {/* Pending Invitations Banner (Website Notifications) */}
+      {myInvites.length > 0 && <PendingInvitesBanner initialInvites={myInvites} />}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border-primary pb-4">
         <div>

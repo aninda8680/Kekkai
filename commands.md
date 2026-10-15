@@ -44,10 +44,10 @@ Complete command and architecture reference for **CLOAK-ENV**, organized by life
 
 ### 2. Team Member Joining Workflow
 ```
-Receive Email Invite ──► Accept on Web Dashboard ──► [auth login] ──► [init] ──► [pull] OR [run]
+Invite Created on Website ──► Accept on Web Dashboard ──► [auth login] ──► [init] ──► [pull] OR [run]
 ```
-1. Team member receives email with single-use invite link (`https://<WEB_URL>/invite/<token>`).
-2. Member accepts on website (verifying their email address match).
+1. Admin generates invite on website or via CLI (`cloak-env team invite <email>`).
+2. Team member accepts on the website: either via direct shareable link (`https://<WEB_URL>/invite/<token>`) or right from their Web Dashboard incoming invites banner.
 3. Member opens terminal: `cloak-env auth login`
 4. Links workspace repository: `cloak-env init`
 5. Pulls `.env` with encrypted backup (`cloak-env pull`) or executes without disk writes (`cloak-env run -- npm run dev`).
@@ -397,10 +397,10 @@ cloak-env env example
 
 ### 9. Team Collaboration & Invites (`team`)
 
-Team invites and member management wrap the **same secure API endpoints used by the Web Dashboard**.
+Team invites and member management wrap the **same secure API endpoints used by the Web Dashboard**. All invitations are created and accepted via the website (no emails are sent).
 
 #### `cloak-env team invite <email> --role <ROLE>`
-Creates a cryptographic, single-use invite token (stored hashed with SHA-256) and sends an invite email.
+Creates a cryptographic, single-use invite token (stored hashed with SHA-256) valid for 7 days. The invitee can accept it directly on their Web Dashboard or via the generated invite link.
 ```bash
 cloak-env team invite bob@company.com --role DEVELOPER
 cloak-env team invite alice@company.com --role ADMIN
