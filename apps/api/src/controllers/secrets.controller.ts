@@ -20,6 +20,7 @@ import {
   getProjectIdFromEnvironment,
   ROLES_THAT_CAN_WRITE,
   canAccessProtectedEnvironment,
+  canAccessEnvironmentSecrets,
 } from '../middleware/rbac';
 import { wrapDek, unwrapDek, KEK_VERSION } from '../crypto/kek';
 import { generateDek, encryptValue, decryptValue, buildSecretAad } from '../crypto/envelope';
@@ -56,14 +57,14 @@ async function getOrCreateDek(projectId: string): Promise<Buffer> {
 export const listSecrets = async (req: AuthRequest, res: Response) => {
   const { envId } = req.params;
 
+  const access = await canAccessEnvironmentSecrets(req.user!.id, envId, 'read_metadata');
+  if (!access.allowed) return res.status(403).json({ error: access.reason ?? 'Access denied' });
+
   const projectId = await getProjectIdFromEnvironment(envId);
   if (!projectId) return res.status(404).json({ error: 'Environment not found' });
 
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember) return res.status(403).json({ error: 'Access denied' });
-
   const secrets = await prisma.secret.findMany({
-    where: { environmentId: envId },
+    where: { environmentId: envId, deletedAt: null },
     include: {
       versions: {
         orderBy: { version: 'desc' },
@@ -110,21 +111,12 @@ export const revealSecret = async (req: AuthRequest, res: Response) => {
       environment: true,
     },
   });
-  if (!secret) return res.status(404).json({ error: 'Secret not found' });
+  if (!secret || secret.deletedAt) return res.status(404).json({ error: 'Secret not found' });
 
   const projectId = secret.environment.projectId;
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember) return res.status(403).json({ error: 'Access denied' });
-
-  // P0.5: Protected environment check
-  const env = await prisma.environment.findUnique({ where: { id: secret.environmentId } });
-  if (env?.protected) {
-    const hasAccess = await canAccessProtectedEnvironment(req.user!.id, secret.environmentId, membership.role!);
-    if (!hasAccess) {
-      return res.status(403).json({
-        error: 'Protected environment: DEVELOPER access requires explicit grant. Contact your OWNER/ADMIN.',
-      });
-    }
+  const access = await canAccessEnvironmentSecrets(req.user!.id, secret.environmentId, 'read_values');
+  if (!access.allowed) {
+    return res.status(403).json({ error: access.reason ?? 'Access denied' });
   }
 
   const version = secret.versions[0];
@@ -183,25 +175,16 @@ export const upsertSecret = async (req: AuthRequest, res: Response) => {
   const projectId = await getProjectIdFromEnvironment(environmentId);
   if (!projectId) return res.status(404).json({ error: 'Environment not found' });
 
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember || !ROLES_THAT_CAN_WRITE.includes(membership.role!)) {
-    return res.status(403).json({ error: 'Insufficient permissions' });
-  }
-
-  // P0.5: Protected environment write check
-  const env = await prisma.environment.findUnique({ where: { id: environmentId } });
-  if (env?.protected && membership.role === 'DEVELOPER') {
-    const hasAccess = await canAccessProtectedEnvironment(req.user!.id, environmentId, membership.role);
-    if (!hasAccess) {
-      return res.status(403).json({ error: 'Protected environment — explicit grant required for write access' });
-    }
+  const access = await canAccessEnvironmentSecrets(req.user!.id, environmentId, 'write');
+  if (!access.allowed) {
+    return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
   }
 
   // Upsert the secret key record first to get the secretId for AAD
   const secret = await prisma.secret.upsert({
     where: { environmentId_key: { environmentId, key } },
-    update: { updatedAt: new Date(), updatedById: req.user!.id },
-    create: { environmentId, key, createdById: req.user!.id, updatedById: req.user!.id },
+    update: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
+    create: { environmentId, key, createdById: req.user!.id, updatedById: req.user!.id, deletedAt: null },
   });
 
   const lastVersion = await prisma.secretVersion.findFirst({
@@ -252,15 +235,19 @@ export const deleteSecret = async (req: AuthRequest, res: Response) => {
     where: { id },
     include: { environment: true },
   });
-  if (!secret) return res.status(404).json({ error: 'Secret not found' });
+  if (!secret || secret.deletedAt) return res.status(404).json({ error: 'Secret not found' });
 
   const projectId = secret.environment.projectId;
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember || !ROLES_THAT_CAN_WRITE.includes(membership.role!)) {
-    return res.status(403).json({ error: 'Insufficient permissions' });
+  const access = await canAccessEnvironmentSecrets(req.user!.id, secret.environmentId, 'write');
+  if (!access.allowed) {
+    return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
   }
 
-  await prisma.secret.delete({ where: { id } });
+  // Soft-delete: retain rows & versions for history/rollback
+  await prisma.secret.update({
+    where: { id },
+    data: { deletedAt: new Date(), updatedById: req.user!.id },
+  });
 
   await writeAuditLog(req, {
     action: 'SECRET_DELETED',
@@ -272,6 +259,38 @@ export const deleteSecret = async (req: AuthRequest, res: Response) => {
   });
 
   return res.json({ message: 'Secret deleted' });
+};
+
+// ─── POST /environments/:envId/secrets/:key/restore ───────────────────────
+
+export const restoreSecret = async (req: AuthRequest, res: Response) => {
+  const { projectId, envId, key } = req.params;
+  const access = await canAccessEnvironmentSecrets(req.user!.id, envId, 'write');
+  if (!access.allowed) {
+    return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
+  }
+
+  const secret = await prisma.secret.findFirst({
+    where: { environmentId: envId, key },
+  });
+  if (!secret) return res.status(404).json({ error: `Secret '${key}' not found` });
+  if (!secret.deletedAt) return res.status(400).json({ error: `Secret '${key}' is already active` });
+
+  await prisma.secret.update({
+    where: { id: secret.id },
+    data: { deletedAt: null, updatedAt: new Date(), updatedById: req.user!.id },
+  });
+
+  await writeAuditLog(req, {
+    action: 'SECRET_RESTORED',
+    resourceType: 'SECRET',
+    resourceId: secret.id,
+    resourceKey: secret.key,
+    projectId,
+    environmentId: envId,
+  });
+
+  return res.json({ message: 'Secret restored successfully', key: secret.key, id: secret.id });
 };
 
 // ─── GET /secrets/:id/history ─────────────────────────────────────────────
@@ -290,8 +309,8 @@ export const getSecretHistory = async (req: AuthRequest, res: Response) => {
   });
   if (!secret) return res.status(404).json({ error: 'Secret not found' });
 
-  const membership = await getProjectMembership(req.user!.id, secret.environment.projectId);
-  if (!membership.isMember) return res.status(403).json({ error: 'Access denied' });
+  const access = await canAccessEnvironmentSecrets(req.user!.id, secret.environmentId, 'read_metadata');
+  if (!access.allowed) return res.status(403).json({ error: access.reason ?? 'Access denied' });
 
   // Version history — no values, no ciphertext, no AAD bytes
   return res.json(
@@ -319,9 +338,9 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
   if (!secret) return res.status(404).json({ error: 'Secret not found' });
 
   const projectId = secret.environment.projectId;
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember || !ROLES_THAT_CAN_WRITE.includes(membership.role!)) {
-    return res.status(403).json({ error: 'Insufficient permissions' });
+  const access = await canAccessEnvironmentSecrets(req.user!.id, secret.environmentId, 'write');
+  if (!access.allowed) {
+    return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
   }
 
   const targetVersion = await prisma.secretVersion.findUnique({
@@ -370,7 +389,10 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
     },
   });
 
-  await prisma.secret.update({ where: { id }, data: { updatedAt: new Date(), updatedById: req.user!.id } });
+  await prisma.secret.update({
+    where: { id },
+    data: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
+  });
 
   await writeAuditLog(req, {
     action: 'SECRET_ROLLED_BACK',

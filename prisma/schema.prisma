@@ -224,6 +224,7 @@ model Secret {
   id            String          @id @default(uuid())
   environmentId String
   key           String
+  deletedAt     DateTime?       // Soft-delete tombstone
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   createdById   String?
@@ -233,6 +234,7 @@ model Secret {
 
   @@unique([environmentId, key])
   @@index([environmentId])
+  @@index([environmentId, deletedAt])
 }
 
 model SecretVersion {

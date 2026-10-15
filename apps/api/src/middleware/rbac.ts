@@ -82,5 +82,64 @@ export async function canAccessProtectedEnvironment(
   return grant?.canPull === true;
 }
 
+/**
+ * Unified permission check for environment access:
+ * - OWNER: full access
+ * - ADMIN: full access
+ * - DEVELOPER: read/write non-protected environments; protected environments require grant
+ * - VIEWER: metadata only (cannot read values, cannot write)
+ */
+export async function canAccessEnvironmentSecrets(
+  userId: string,
+  environmentId: string,
+  accessType: 'read_values' | 'read_metadata' | 'write'
+): Promise<{ allowed: boolean; reason?: string }> {
+  const env = await prisma.environment.findUnique({
+    where: { id: environmentId },
+    select: { id: true, name: true, protected: true, projectId: true },
+  });
+  if (!env) return { allowed: false, reason: 'Environment not found' };
+
+  const membership = await getProjectMembership(userId, env.projectId);
+  if (!membership.isMember || !membership.role) {
+    return { allowed: false, reason: 'Access denied: not a member of this project' };
+  }
+
+  const { role } = membership;
+
+  // OWNER and ADMIN have full access
+  if (role === 'OWNER' || role === 'ADMIN') {
+    return { allowed: true };
+  }
+
+  // VIEWER can only access metadata
+  if (role === 'VIEWER') {
+    if (accessType === 'read_metadata') {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'VIEWER role cannot view secret values or modify secrets' };
+  }
+
+  // DEVELOPER checks
+  if (role === 'DEVELOPER') {
+    const isProtected = env.protected || env.name.toLowerCase() === 'production';
+    if (!isProtected) {
+      return { allowed: true };
+    }
+
+    const hasAccess = await canAccessProtectedEnvironment(userId, environmentId, 'DEVELOPER');
+    if (!hasAccess) {
+      return {
+        allowed: false,
+        reason: `Access denied: explicit grant required for protected environment '${env.name}'`,
+      };
+    }
+
+    return { allowed: true };
+  }
+
+  return { allowed: false, reason: 'Access denied' };
+}
+
 export const ROLES_THAT_CAN_WRITE: Role[] = ['OWNER', 'ADMIN', 'DEVELOPER'];
 export const ROLES_THAT_CAN_READ: Role[] = ['OWNER', 'ADMIN', 'DEVELOPER', 'VIEWER'];

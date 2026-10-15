@@ -41,8 +41,8 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
 
   const token = header.slice(7);
 
-  // P0.6: Check if this is a service token (cloak-env_svc_ prefix)
-  if (token.startsWith('cloak-env_svc_')) {
+  // P0.6: Check if this is a service token (cloak_svc_ or cloak-env_svc_ prefix)
+  if (token.startsWith('cloak_svc_') || token.startsWith('cloak-env_svc_')) {
     return handleServiceToken(token, req, res, next);
   }
 

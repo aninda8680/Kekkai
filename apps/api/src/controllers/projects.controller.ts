@@ -102,34 +102,91 @@ export const getProject = async (req: AuthRequest, res: Response) => {
   });
 };
 
-export const inviteTeamMember = async (req: AuthRequest, res: Response) => {
+export const updateProject = async (req: AuthRequest, res: Response) => {
   const { projectId } = req.params;
-  const parsed = InviteMemberSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
+  const parsed = z.object({
+    name: z.string().min(1).max(128).optional(),
+    slug: z.string().min(1).max(64).regex(/^[a-z0-9-]+$/).optional(),
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid input', details: parsed.error.issues });
 
   const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember || !['OWNER', 'ADMIN'].includes(membership.role!)) {
-    return res.status(403).json({ error: 'Only OWNER or ADMIN can invite members' });
+  if (!membership.isMember || membership.role !== 'OWNER') {
+    return res.status(403).json({ error: 'Only the project OWNER can rename or modify the project' });
   }
 
-  const { email, role } = parsed.data;
-  const targetUser = await prisma.user.findUnique({ where: { email } });
-  if (!targetUser) return res.status(404).json({ error: 'User not found. They must register first.' });
-
-  const existing = await prisma.projectMember.findUnique({
-    where: { projectId_userId: { projectId, userId: targetUser.id } },
+  const updated = await prisma.project.update({
+    where: { id: projectId },
+    data: parsed.data,
   });
-  if (existing) return res.status(409).json({ error: 'User is already a member' });
-
-  await prisma.projectMember.create({ data: { projectId, userId: targetUser.id, role } });
 
   await writeAuditLog(req, {
-    action: 'MEMBER_INVITED',
+    action: 'PROJECT_UPDATED',
     resourceType: 'PROJECT',
     resourceId: projectId,
     projectId,
-    metadata: { invitedUserId: targetUser.id, role },
+    metadata: parsed.data,
   });
 
-  return res.status(201).json({ message: 'Member invited', userId: targetUser.id, role });
+  return res.json(updated);
 };
+
+export const deleteProject = async (req: AuthRequest, res: Response) => {
+  const { projectId } = req.params;
+  const membership = await getProjectMembership(req.user!.id, projectId);
+  if (!membership.isMember || membership.role !== 'OWNER') {
+    return res.status(403).json({ error: 'Only the project OWNER can delete the project' });
+  }
+
+  const project = await prisma.project.findUnique({ where: { id: projectId } });
+  if (!project) return res.status(404).json({ error: 'Project not found' });
+
+  await prisma.project.delete({ where: { id: projectId } });
+
+  await writeAuditLog(req, {
+    action: 'PROJECT_DELETED',
+    resourceType: 'PROJECT',
+    resourceId: projectId,
+    metadata: { name: project.name, slug: project.slug },
+  });
+
+  return res.json({ message: `Project '${project.name}' deleted successfully` });
+};
+
+export const checkProjectAccess = async (req: AuthRequest, res: Response) => {
+  const { projectId } = req.params;
+  const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+  if (!user) return res.status(401).json({ error: 'User not found' });
+
+  const project = await prisma.project.findFirst({
+    where: { OR: [{ id: projectId }, { slug: projectId }] },
+  });
+  if (!project) return res.status(404).json({ error: 'Project not found' });
+
+  const membership = await getProjectMembership(user.id, project.id);
+  if (membership.isMember) {
+    return res.json({
+      isMember: true,
+      projectId: project.id,
+      projectName: project.name,
+      role: membership.role,
+    });
+  }
+
+  const invite = await prisma.invite.findFirst({
+    where: {
+      projectId: project.id,
+      email: user.email.toLowerCase(),
+      status: 'PENDING',
+      expiresAt: { gt: new Date() },
+    },
+  });
+
+  return res.json({
+    isMember: false,
+    hasPendingInvite: Boolean(invite),
+    projectId: project.id,
+    projectName: project.name,
+  });
+};
+

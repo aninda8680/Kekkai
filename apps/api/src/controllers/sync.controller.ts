@@ -16,7 +16,12 @@ import { z } from 'zod';
 import prisma from '../db/prisma';
 import { AuthRequest } from '../middleware/auth';
 import { writeAuditLog } from '../middleware/audit';
-import { getProjectMembership, getProjectIdFromEnvironment, ROLES_THAT_CAN_WRITE } from '../middleware/rbac';
+import {
+  getProjectMembership,
+  getProjectIdFromEnvironment,
+  ROLES_THAT_CAN_WRITE,
+  canAccessEnvironmentSecrets,
+} from '../middleware/rbac';
 import { wrapDek, unwrapDek, KEK_VERSION } from '../crypto/kek';
 import { generateDek, encryptValue, decryptValue } from '../crypto/envelope';
 
@@ -26,6 +31,7 @@ const PushSchema = z.object({
     key: z.string().min(1).max(256).regex(/^[A-Z0-9_]+$/),
     value: z.string().max(65536),
   })),
+  prune: z.boolean().optional(),
 });
 
 const PullSchema = z.object({
@@ -48,14 +54,14 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
   const parsed = PushSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input', details: parsed.error.issues });
 
-  const { environmentId, secrets } = parsed.data;
+  const { environmentId, secrets, prune } = parsed.data;
 
   const projectId = await getProjectIdFromEnvironment(environmentId);
   if (!projectId) return res.status(404).json({ error: 'Environment not found' });
 
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember || !ROLES_THAT_CAN_WRITE.includes(membership.role!)) {
-    return res.status(403).json({ error: 'Insufficient permissions' });
+  const access = await canAccessEnvironmentSecrets(req.user!.id, environmentId, 'write');
+  if (!access.allowed) {
+    return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
   }
 
   const dek = await getOrCreateDek(projectId);
@@ -67,8 +73,9 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
   });
   const existingMap = new Map(existing.map((s) => [s.key, s]));
 
-  const diff: { key: string; status: 'added' | 'changed' | 'unchanged' }[] = [];
+  const diff: { key: string; status: 'added' | 'changed' | 'unchanged' | 'removed' }[] = [];
   const results: { key: string; version: number; status: string }[] = [];
+  const incomingKeySet = new Set(secrets.map((s) => s.key));
 
   for (const { key, value } of secrets) {
     const existingSecret = existingMap.get(key);
@@ -92,9 +99,18 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
       diff.push({ key, status: 'added' });
       results.push({ key, version: 1, status: 'added' });
     } else {
+      // If previously soft-deleted, revive it
+      const wasDeleted = existingSecret.deletedAt !== null;
+      if (wasDeleted) {
+        await prisma.secret.update({
+          where: { id: existingSecret.id },
+          data: { deletedAt: null, updatedAt: new Date(), updatedById: req.user!.id },
+        });
+      }
+
       // Check if value actually changed by comparing decrypted value
       const latestVersion = existingSecret.versions[0];
-      if (latestVersion) {
+      if (latestVersion && !wasDeleted) {
         try {
           const currentValue = decryptValue(dek, {
             ciphertext: latestVersion.ciphertext,
@@ -110,7 +126,7 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
         }
       }
 
-      // Value changed — create new version
+      // Value changed or revived — create new version
       const nextVersion = (latestVersion?.version ?? 0) + 1;
       const encrypted = encryptValue(dek, value, {
         projectId, environmentId, secretId: existingSecret.id, key, version: nextVersion
@@ -125,10 +141,24 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
       });
       await prisma.secret.update({
         where: { id: existingSecret.id },
-        data: { updatedAt: new Date(), updatedById: req.user!.id },
+        data: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
       });
-      diff.push({ key, status: 'changed' });
-      results.push({ key, version: nextVersion, status: 'changed' });
+      diff.push({ key, status: wasDeleted ? 'added' : 'changed' });
+      results.push({ key, version: nextVersion, status: wasDeleted ? 'added' : 'changed' });
+    }
+  }
+
+  // Handle prune: delete active keys that no longer exist in the pushed payload
+  if (prune) {
+    for (const secret of existing) {
+      if (secret.deletedAt === null && !incomingKeySet.has(secret.key)) {
+        await prisma.secret.update({
+          where: { id: secret.id },
+          data: { deletedAt: new Date(), updatedById: req.user!.id },
+        });
+        diff.push({ key: secret.key, status: 'removed' });
+        results.push({ key: secret.key, version: secret.versions[0]?.version ?? 1, status: 'pruned' });
+      }
     }
   }
 
@@ -143,13 +173,22 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
       metadata: {
         added: diff.filter((d) => d.status === 'added').length,
         changed: diff.filter((d) => d.status === 'changed').length,
+        removed: diff.filter((d) => d.status === 'removed').length,
         unchanged: diff.filter((d) => d.status === 'unchanged').length,
         keys: changed.map((d) => d.key),   // key names only — never values
       },
     });
   }
 
-  return res.json({ diff, results });
+  // Calculate new revision
+  const currentActive = await prisma.secret.findMany({
+    where: { environmentId, deletedAt: null },
+    include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
+  });
+  const totalVersions = currentActive.reduce((acc, s) => acc + (s.versions[0]?.version ?? 0), 0);
+  const revision = `${currentActive.length}.${totalVersions}`;
+
+  return res.json({ diff, results, revision });
 };
 
 // ─── POST /sync/pull ──────────────────────────────────────────────────────
@@ -164,11 +203,19 @@ export const syncPull = async (req: AuthRequest, res: Response) => {
   const projectId = await getProjectIdFromEnvironment(environmentId);
   if (!projectId) return res.status(404).json({ error: 'Environment not found' });
 
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember) return res.status(403).json({ error: 'Access denied' });
+  if (req.user?.tokenType === 'service') {
+    if (req.user.serviceEnvId && req.user.serviceEnvId !== environmentId) {
+      return res.status(403).json({ error: 'Service token is not scoped to this environment' });
+    }
+  } else {
+    const access = await canAccessEnvironmentSecrets(req.user!.id, environmentId, 'read_values');
+    if (!access.allowed) {
+      return res.status(403).json({ error: access.reason ?? 'Access denied' });
+    }
+  }
 
   const secrets = await prisma.secret.findMany({
-    where: { environmentId },
+    where: { environmentId, deletedAt: null },
     include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
     orderBy: { key: 'asc' },
   });
@@ -193,6 +240,10 @@ export const syncPull = async (req: AuthRequest, res: Response) => {
     });
   }
 
+  // Calculate vault revision
+  const totalVersions = secrets.reduce((acc, s) => acc + (s.versions[0]?.version ?? 0), 0);
+  const revision = `${secrets.length}.${totalVersions}`;
+
   await writeAuditLog(req, {
     action: 'SYNC_PULL',
     resourceType: 'ENVIRONMENT',
@@ -202,5 +253,5 @@ export const syncPull = async (req: AuthRequest, res: Response) => {
     metadata: { keyCount: Object.keys(decrypted).length },  // count only — never the keys/values
   });
 
-  return res.json({ secrets: decrypted });
+  return res.json({ secrets: decrypted, revision });
 };

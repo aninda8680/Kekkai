@@ -17,7 +17,8 @@ const MAX_TTL_DAYS = 90;
 const CreateServiceTokenSchema = z.object({
   name: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/, 'Name: alphanumeric, hyphens, underscores'),
   environmentId: z.string().uuid(),
-  ttlDays: z.number().int().min(1).max(MAX_TTL_DAYS),
+  ttlDays: z.number().int().min(1).max(MAX_TTL_DAYS).optional().default(30),
+  readOnly: z.boolean().optional().default(true),
 });
 
 // ─── POST /projects/:projectId/tokens ─────────────────────────────────────
@@ -32,7 +33,7 @@ export const createServiceToken = async (req: AuthRequest, res: Response) => {
     return res.status(403).json({ error: 'Only OWNER or ADMIN can create service tokens' });
   }
 
-  const { name, environmentId, ttlDays } = parsed.data;
+  const { name, environmentId, ttlDays, readOnly } = parsed.data;
 
   // Verify environment belongs to this project
   const env = await prisma.environment.findUnique({ where: { id: environmentId } });
@@ -40,8 +41,8 @@ export const createServiceToken = async (req: AuthRequest, res: Response) => {
     return res.status(404).json({ error: 'Environment not found in this project' });
   }
 
-  // Generate token — raw shown once, hash stored
-  const rawToken = `cloak-env_svc_${crypto.randomBytes(32).toString('hex')}`;
+  // Generate token — raw shown once, hash stored (cloak_svc_ prefix)
+  const rawToken = `cloak_svc_${crypto.randomBytes(32).toString('hex')}`;
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
 
@@ -52,7 +53,7 @@ export const createServiceToken = async (req: AuthRequest, res: Response) => {
       userId: req.user!.id,
       projectId,
       environmentId,
-      scopes: ['pull'],
+      scopes: readOnly ? ['pull'] : ['pull', 'push'],
       expiresAt,
     },
   });

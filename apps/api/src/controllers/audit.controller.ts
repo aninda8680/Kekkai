@@ -11,16 +11,20 @@ import { getProjectMembership } from '../middleware/rbac';
 const AuditQuerySchema = z.object({
   projectId: z.string().uuid().optional(),
   userId: z.string().uuid().optional(),
+  user: z.string().optional(),
   action: z.string().optional(),
+  key: z.string().optional(),
+  environmentId: z.string().uuid().optional(),
+  since: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
 });
 
 export const getAuditLogs = async (req: AuthRequest, res: Response) => {
   const parsed = AuditQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid query', details: parsed.error.issues });
 
-  const { projectId, userId, action, page, limit } = parsed.data;
+  const { projectId, userId, user, action, key, environmentId, since, page, limit } = parsed.data;
 
   // If filtering by project, verify membership
   if (projectId) {
@@ -28,13 +32,26 @@ export const getAuditLogs = async (req: AuthRequest, res: Response) => {
     if (!membership.isMember) return res.status(403).json({ error: 'Access denied' });
   }
 
-  const where = {
+  const where: any = {
     ...(projectId && { projectId }),
     ...(userId && { userId }),
+    ...(environmentId && { environmentId }),
     ...(action && { action }),
+    ...(key && { resourceKey: key }),
     // Non-admins can only see their own logs unless filtering by project they belong to
     ...(!projectId && { userId: req.user!.id }),
   };
+
+  if (user) {
+    where.user = { email: { contains: user, mode: 'insensitive' } };
+  }
+
+  if (since) {
+    const sinceDate = new Date(since);
+    if (!isNaN(sinceDate.getTime())) {
+      where.createdAt = { gte: sinceDate };
+    }
+  }
 
   const [logs, total] = await Promise.all([
     prisma.auditLog.findMany({
