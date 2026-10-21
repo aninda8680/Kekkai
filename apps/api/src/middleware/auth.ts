@@ -154,7 +154,11 @@ export const blockServiceTokens = (req: AuthRequest, res: Response, next: NextFu
  * Validates requested environment and project match the token scope. Denies web tokens.
  */
 export const requireServiceTokenScope = async (req: AuthRequest, res: Response, next: NextFunction) => {
-  const tokenType = req.user?.tokenType;
+  if (!req.user) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  const tokenType = req.user.tokenType;
   if (tokenType === 'web') {
     return res.status(403).json({
       error: 'This endpoint requires a CLI token or service token.',

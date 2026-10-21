@@ -83,7 +83,7 @@ export const listInvitesHandler = async (req: AuthRequest, res: Response) => {
   try {
     const invites = await inviteService.listPendingInvites(projectId);
     return res.json(
-      invites.map((inv) => ({
+      invites.map((inv: any) => ({
         id: inv.id,
         email: inv.email,
         role: inv.role,
@@ -322,7 +322,7 @@ export const listMyPendingInvitesHandler = async (req: AuthRequest, res: Respons
 
   const invites = await inviteService.getPendingInvitesForUser(user.email);
   return res.json({
-    invites: invites.map((inv) => ({
+    invites: invites.map((inv: any) => ({
       id: inv.id,
       email: inv.email,
       role: inv.role,
