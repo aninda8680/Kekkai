@@ -55,13 +55,20 @@ async function getOrCreateDek(projectId: string): Promise<Buffer> {
 // ─── GET /environments/:envId/secrets (metadata only) ─────────────────────
 
 export const listSecrets = async (req: AuthRequest, res: Response) => {
-  const { envId } = req.params;
+  const { projectId, envId } = req.params;
+
+  if (projectId) {
+    const env = await prisma.environment.findFirst({
+      where: { id: envId, projectId },
+    });
+    if (!env) return res.status(404).json({ error: 'Environment not found' });
+  }
 
   const access = await canAccessEnvironmentSecrets(req.user!.id, envId, 'read_metadata');
   if (!access.allowed) return res.status(403).json({ error: access.reason ?? 'Access denied' });
 
-  const projectId = await getProjectIdFromEnvironment(envId);
-  if (!projectId) return res.status(404).json({ error: 'Environment not found' });
+  const resolvedProjectId = projectId || await getProjectIdFromEnvironment(envId);
+  if (!resolvedProjectId) return res.status(404).json({ error: 'Environment not found' });
 
   const secrets = await prisma.secret.findMany({
     where: { environmentId: envId, deletedAt: null },
@@ -90,7 +97,7 @@ export const listSecrets = async (req: AuthRequest, res: Response) => {
     action: 'SECRETS_LISTED',
     resourceType: 'ENVIRONMENT',
     resourceId: envId,
-    projectId,
+    projectId: resolvedProjectId,
     environmentId: envId,
     metadata: { count: metadata.length },
   });
@@ -106,10 +113,14 @@ export const revealSecret = async (req: AuthRequest, res: Response) => {
     return res.status(403).json({ error: 'CLI token required' });
   }
 
-  const { id } = req.params;
+  const { projectId, envId, id } = req.params;
 
-  const secret = await prisma.secret.findUnique({
-    where: { id },
+  const secret = await prisma.secret.findFirst({
+    where: {
+      id,
+      ...(envId ? { environmentId: envId } : {}),
+      ...(projectId ? { environment: { projectId } } : {}),
+    },
     include: {
       versions: { orderBy: { version: 'desc' }, take: 1 },
       environment: true,
@@ -117,7 +128,7 @@ export const revealSecret = async (req: AuthRequest, res: Response) => {
   });
   if (!secret || secret.deletedAt) return res.status(404).json({ error: 'Secret not found' });
 
-  const projectId = secret.environment.projectId;
+  const resolvedProjectId = secret.environment.projectId;
   const access = await canAccessEnvironmentSecrets(req.user!.id, secret.environmentId, 'read_values');
   if (!access.allowed) {
     return res.status(403).json({ error: access.reason ?? 'Access denied' });
@@ -171,14 +182,22 @@ export const revealSecret = async (req: AuthRequest, res: Response) => {
 // ─── POST /secrets ────────────────────────────────────────────────────────
 
 export const upsertSecret = async (req: AuthRequest, res: Response) => {
+  const { projectId, envId } = req.params;
   const parsed = UpsertSecretSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input', details: parsed.error.issues });
 
-  const { key, value, environmentId } = parsed.data;
+  const { key, value } = parsed.data;
+  const environmentId = envId || parsed.data.environmentId;
 
-  const projectId = await getProjectIdFromEnvironment(environmentId);
-  if (!projectId) return res.status(404).json({ error: 'Environment not found' });
+  const env = await prisma.environment.findFirst({
+    where: {
+      id: environmentId,
+      ...(projectId ? { projectId } : {}),
+    },
+  });
+  if (!env) return res.status(404).json({ error: 'Environment not found' });
 
+  const resolvedProjectId = env.projectId;
   const access = await canAccessEnvironmentSecrets(req.user!.id, environmentId, 'write');
   if (!access.allowed) {
     return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
@@ -198,8 +217,8 @@ export const upsertSecret = async (req: AuthRequest, res: Response) => {
   const nextVersion = (lastVersion?.version ?? 0) + 1;
 
   // P0.3: Encrypt with AAD bound to this exact row
-  const dek = await getOrCreateDek(projectId);
-  const aadCtx = { projectId, environmentId, secretId: secret.id, key, version: nextVersion };
+  const dek = await getOrCreateDek(resolvedProjectId);
+  const aadCtx = { projectId: resolvedProjectId, environmentId, secretId: secret.id, key, version: nextVersion };
   const encrypted = encryptValue(dek, value, aadCtx);
 
   await prisma.secretVersion.create({
@@ -220,7 +239,7 @@ export const upsertSecret = async (req: AuthRequest, res: Response) => {
     resourceType: 'SECRET',
     resourceId: secret.id,
     resourceKey: key,
-    projectId,
+    projectId: resolvedProjectId,
     environmentId,
   });
 
@@ -234,14 +253,18 @@ export const upsertSecret = async (req: AuthRequest, res: Response) => {
 // ─── DELETE /secrets/:id ──────────────────────────────────────────────────
 
 export const deleteSecret = async (req: AuthRequest, res: Response) => {
-  const { id } = req.params;
-  const secret = await prisma.secret.findUnique({
-    where: { id },
+  const { projectId, envId, id } = req.params;
+  const secret = await prisma.secret.findFirst({
+    where: {
+      id,
+      ...(envId ? { environmentId: envId } : {}),
+      ...(projectId ? { environment: { projectId } } : {}),
+    },
     include: { environment: true },
   });
   if (!secret || secret.deletedAt) return res.status(404).json({ error: 'Secret not found' });
 
-  const projectId = secret.environment.projectId;
+  const resolvedProjectId = secret.environment.projectId;
   const access = await canAccessEnvironmentSecrets(req.user!.id, secret.environmentId, 'write');
   if (!access.allowed) {
     return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
@@ -258,7 +281,7 @@ export const deleteSecret = async (req: AuthRequest, res: Response) => {
     resourceType: 'SECRET',
     resourceId: id,
     resourceKey: secret.key,
-    projectId,
+    projectId: resolvedProjectId,
     environmentId: secret.environmentId,
   });
 
@@ -269,13 +292,25 @@ export const deleteSecret = async (req: AuthRequest, res: Response) => {
 
 export const restoreSecret = async (req: AuthRequest, res: Response) => {
   const { projectId, envId, key } = req.params;
+
+  if (projectId) {
+    const env = await prisma.environment.findFirst({
+      where: { id: envId, projectId },
+    });
+    if (!env) return res.status(404).json({ error: 'Environment not found' });
+  }
+
   const access = await canAccessEnvironmentSecrets(req.user!.id, envId, 'write');
   if (!access.allowed) {
     return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
   }
 
   const secret = await prisma.secret.findFirst({
-    where: { environmentId: envId, key },
+    where: {
+      environmentId: envId,
+      key,
+      ...(projectId ? { environment: { projectId } } : {}),
+    },
   });
   if (!secret) return res.status(404).json({ error: `Secret '${key}' not found` });
   if (!secret.deletedAt) return res.status(400).json({ error: `Secret '${key}' is already active` });
@@ -285,12 +320,14 @@ export const restoreSecret = async (req: AuthRequest, res: Response) => {
     data: { deletedAt: null, updatedAt: new Date(), updatedById: req.user!.id },
   });
 
+  const resolvedProjectId = projectId || await getProjectIdFromEnvironment(envId);
+
   await writeAuditLog(req, {
     action: 'SECRET_RESTORED',
     resourceType: 'SECRET',
     resourceId: secret.id,
     resourceKey: secret.key,
-    projectId,
+    projectId: resolvedProjectId || '',
     environmentId: envId,
   });
 
@@ -300,9 +337,13 @@ export const restoreSecret = async (req: AuthRequest, res: Response) => {
 // ─── GET /secrets/:id/history ─────────────────────────────────────────────
 
 export const getSecretHistory = async (req: AuthRequest, res: Response) => {
-  const { id } = req.params;
-  const secret = await prisma.secret.findUnique({
-    where: { id },
+  const { projectId, envId, id } = req.params;
+  const secret = await prisma.secret.findFirst({
+    where: {
+      id,
+      ...(envId ? { environmentId: envId } : {}),
+      ...(projectId ? { environment: { projectId } } : {}),
+    },
     include: {
       environment: true,
       versions: {
@@ -330,18 +371,22 @@ export const getSecretHistory = async (req: AuthRequest, res: Response) => {
 // ─── POST /secrets/:id/rollback ───────────────────────────────────────────
 
 export const rollbackSecret = async (req: AuthRequest, res: Response) => {
-  const { id } = req.params;
+  const { projectId, envId, id } = req.params;
   const parsed = z.object({ version: z.number().int().min(1) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
   const { version } = parsed.data;
 
-  const secret = await prisma.secret.findUnique({
-    where: { id },
+  const secret = await prisma.secret.findFirst({
+    where: {
+      id,
+      ...(envId ? { environmentId: envId } : {}),
+      ...(projectId ? { environment: { projectId } } : {}),
+    },
     include: { environment: true },
   });
   if (!secret) return res.status(404).json({ error: 'Secret not found' });
 
-  const projectId = secret.environment.projectId;
+  const resolvedProjectId = secret.environment.projectId;
   const access = await canAccessEnvironmentSecrets(req.user!.id, secret.environmentId, 'write');
   if (!access.allowed) {
     return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
@@ -360,10 +405,10 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
 
   // P0.3: Re-encrypt with new AAD bound to the new version number
   // This ensures the rolled-back value gets fresh AAD context (not the old version's AAD)
-  const dek = await getOrCreateDek(projectId);
+  const dek = await getOrCreateDek(resolvedProjectId);
   // First decrypt old version
   const oldAadCtx = {
-    projectId,
+    projectId: resolvedProjectId,
     environmentId: secret.environmentId,
     secretId: id,
     key: secret.key,
@@ -403,7 +448,7 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
     resourceType: 'SECRET',
     resourceId: id,
     resourceKey: secret.key,
-    projectId,
+    projectId: resolvedProjectId,
     environmentId: secret.environmentId,
     metadata: { rolledBackToVersion: version, newVersion: nextVersion },
   });

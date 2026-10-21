@@ -126,6 +126,16 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
     keys: z.array(z.string()).optional(),
   }).parse(req.body);
 
+  const sourceEnv = await prisma.environment.findFirst({
+    where: { id: envId, projectId },
+  });
+  if (!sourceEnv) return res.status(404).json({ error: 'Source environment not found' });
+
+  const targetEnv = await prisma.environment.findFirst({
+    where: { id: targetEnvId, projectId },
+  });
+  if (!targetEnv) return res.status(404).json({ error: 'Target environment not found' });
+
   const readAccess = await canAccessEnvironmentSecrets(req.user!.id, envId, 'read_values');
   if (!readAccess.allowed) {
     return res.status(403).json({ error: `Source environment: ${readAccess.reason}` });

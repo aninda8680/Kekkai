@@ -157,7 +157,7 @@ export const requireServiceTokenScope = async (req: AuthRequest, res: Response, 
   const tokenType = req.user?.tokenType;
   if (tokenType === 'web') {
     return res.status(403).json({
-      error: 'This endpoint requires a CLI or service token.',
+      error: 'This endpoint requires a CLI token or service token.',
     });
   }
   if (tokenType === 'cli') {
