@@ -22,6 +22,8 @@ const JWT_SECRET = process.env.JWT_SECRET || 'fallback-dev-secret-do-not-use-in-
 export interface AuthUser {
   id: string;
   tokenType: 'web' | 'cli' | 'service';
+  sessionId?: string;
+  deviceId?: string;
   // For service tokens — scope restriction
   serviceTokenId?: string;
   serviceProjectId?: string;
@@ -50,26 +52,61 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
   }
 
   // JWT path for web/cli tokens
+  let payload: {
+    userId: string;
+    tokenType: 'web' | 'cli';
+    jti?: string;
+    sessionId?: string;
+    deviceId?: string;
+  };
+
   try {
-    const payload = jwt.verify(token, JWT_SECRET, {
+    payload = jwt.verify(token, JWT_SECRET, {
       algorithms: ['HS256'],
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
-    }) as {
-      userId: string;
-      tokenType: 'web' | 'cli';
-    };
-
-    // tokenType MUST come from the JWT — never from the request
-    if (!payload.tokenType || !['web', 'cli'].includes(payload.tokenType)) {
-      return res.status(401).json({ error: 'Invalid token type claim' });
-    }
-
-    req.user = { id: payload.userId, tokenType: payload.tokenType };
-    return next();
+    }) as any;
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
+
+  // tokenType MUST come from the JWT — never from the request
+  if (!payload.tokenType || !['web', 'cli'].includes(payload.tokenType)) {
+    return res.status(401).json({ error: 'Invalid token type claim' });
+  }
+
+  // SEC-A06: Immediate database-backed revocation validation (fail-closed)
+  try {
+    if (payload.tokenType === 'web' && payload.sessionId) {
+      const session = await prisma.webSession.findUnique({
+        where: { id: payload.sessionId },
+        select: { id: true, userId: true, expiresAt: true },
+      });
+      if (!session || session.expiresAt < new Date() || session.userId !== payload.userId) {
+        return res.status(401).json({ error: 'Session has been revoked or expired' });
+      }
+    } else if (payload.tokenType === 'cli' && payload.deviceId) {
+      const device = await prisma.cliDevice.findUnique({
+        where: { id: payload.deviceId },
+        select: { id: true, userId: true, revoked: true },
+      });
+      if (!device || device.revoked || device.userId !== payload.userId) {
+        return res.status(401).json({ error: 'Device has been revoked' });
+      }
+    }
+  } catch (dbErr) {
+    // Fail-closed on database errors during revocation check
+    process.stderr.write('[SECURITY] Error during revocation verification lookup, failing closed\n');
+    return res.status(500).json({ error: 'Authentication verification failure' });
+  }
+
+  req.user = {
+    id: payload.userId,
+    tokenType: payload.tokenType,
+    ...(payload.sessionId && { sessionId: payload.sessionId }),
+    ...(payload.deviceId && { deviceId: payload.deviceId }),
+  };
+  return next();
 };
 
 async function handleServiceToken(

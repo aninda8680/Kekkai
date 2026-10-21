@@ -41,15 +41,8 @@ export const revokeWebSession = async (req: AuthRequest, res: Response) => {
   const session = await prisma.webSession.findFirst({ where: { id: sessionId, userId } });
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
+  // SEC-A06: WebSession row deletion immediately revokes the JWT access token in requireAuth
   await prisma.webSession.delete({ where: { id: sessionId } });
-
-  // Optional: Also find the corresponding RefreshToken and revoke it if possible
-  // Since we use cookie token for refresh, and sessionToken = hashToken(rawCookie),
-  // we could potentially match it if we stored familyId on WebSession.
-  // For now, deleting the WebSession forces them out if we check WebSession on requests.
-  // Wait, our middleware doesn't check WebSession on every API request.
-  // We need to revoke the family. But we don't have familyId on WebSession in the schema.
-  // We'll just delete the WebSession and they will eventually be logged out when the token expires (15m).
 
   return res.json({ success: true });
 };

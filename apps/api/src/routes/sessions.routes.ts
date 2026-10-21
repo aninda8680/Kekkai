@@ -9,5 +9,6 @@ router.use(requireAuth, generalLimiter);
 router.get('/', getSessions);
 router.delete('/web/:sessionId', revokeWebSession);
 router.delete('/cli/:deviceId', revokeCliDevice);
+router.delete('/devices/:deviceId', revokeCliDevice);
 
 export default router;

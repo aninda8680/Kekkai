@@ -19,18 +19,36 @@ const getJwtSecret = (): string =>
 
 export type TokenType = 'web' | 'cli';
 
+export interface TokenContext {
+  sessionId?: string;
+  deviceId?: string;
+}
+
 export interface TokenPayload {
   userId: string;
   tokenType: TokenType;
+  jti?: string;
+  sessionId?: string;
+  deviceId?: string;
 }
 
 // ─── Access Tokens (JWT, 15 min) ────────────────────────────────────────────
 
 export const generateAccessToken = (
   userId: string,
-  tokenType: TokenType
+  tokenType: TokenType,
+  context?: TokenContext
 ): string => {
-  return jwt.sign({ userId, tokenType }, getJwtSecret(), {
+  const jti = randomBytes(16).toString('hex');
+  const payload: TokenPayload = {
+    userId,
+    tokenType,
+    jti,
+    ...(context?.sessionId && { sessionId: context.sessionId }),
+    ...(context?.deviceId && { deviceId: context.deviceId }),
+  };
+
+  return jwt.sign(payload, getJwtSecret(), {
     algorithm: 'HS256',
     issuer: JWT_ISSUER,
     audience: JWT_AUDIENCE,

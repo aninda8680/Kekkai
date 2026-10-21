@@ -191,7 +191,6 @@ export const login = async (req: Request, res: Response) => {
     });
   }
 
-  const accessToken = generateAccessToken(user.id, 'web');
   const { raw, hash } = generateOpaqueRefreshToken();
   const familyId = generateFamilyId();
 
@@ -205,9 +204,9 @@ export const login = async (req: Request, res: Response) => {
     },
   });
 
-  // Track web session for Sessions & Devices page
+  // Track web session for Sessions & Devices page and bind to access token
   const sessionToken = hashToken(raw);
-  await prisma.webSession.create({
+  const webSession = await prisma.webSession.create({
     data: {
       userId: user.id,
       sessionToken,
@@ -216,6 +215,8 @@ export const login = async (req: Request, res: Response) => {
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     },
   });
+
+  const accessToken = generateAccessToken(user.id, 'web', { sessionId: webSession.id });
 
   await prisma.auditLog.create({
     data: { userId: user.id, action: 'USER_LOGIN', ipAddress: req.socket?.remoteAddress },
@@ -273,7 +274,45 @@ export const refresh = async (req: Request, res: Response) => {
     },
   });
 
-  const accessToken = generateAccessToken(stored.userId, tokenType === 'service' ? 'cli' : tokenType);
+  let tokenContext: { sessionId?: string; deviceId?: string } | undefined;
+
+  if (tokenType === 'cli') {
+    const device = await prisma.cliDevice.findFirst({
+      where: { familyId: stored.familyId, revoked: false },
+    });
+    if (!device) {
+      return res.status(401).json({ error: 'Device has been revoked' });
+    }
+    tokenContext = { deviceId: device.id };
+    await prisma.cliDevice.update({
+      where: { id: device.id },
+      data: {
+        lastUsedAt: new Date(),
+        lastIp: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
+      },
+    });
+  } else if (tokenType === 'web') {
+    const session = await prisma.webSession.findFirst({
+      where: { sessionToken: hash, expiresAt: { gt: new Date() } },
+    });
+    if (session) {
+      tokenContext = { sessionId: session.id };
+      await prisma.webSession.update({
+        where: { id: session.id },
+        data: {
+          sessionToken: hashToken(newRaw),
+          lastUsedAt: new Date(),
+          ipAddress: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
+        },
+      });
+    }
+  }
+
+  const accessToken = generateAccessToken(
+    stored.userId,
+    tokenType === 'service' ? 'cli' : tokenType,
+    tokenContext
+  );
   res.cookie(REFRESH_COOKIE, newRaw, COOKIE_OPTS(isProduction));
 
   // Audit CLI token refresh (non-blocking)
@@ -379,7 +418,6 @@ export const deviceCodePoll = async (req: Request, res: Response) => {
   }
 
   // Issue CLI token
-  const accessToken = generateAccessToken(record.userId, 'cli');
   const { raw, hash } = generateOpaqueRefreshToken();
   const familyId = generateFamilyId();
 
@@ -393,10 +431,14 @@ export const deviceCodePoll = async (req: Request, res: Response) => {
     },
   });
 
-  // Create CliDevice record for Sessions & Devices page
+  // Create CliDevice record with explicit deviceId for immediate revocation tracking
+  const deviceId = crypto.randomUUID();
+  const accessToken = generateAccessToken(record.userId, 'cli', { deviceId });
   const cliTokenHash = hashToken(accessToken);
+
   await prisma.cliDevice.create({
     data: {
+      id: deviceId,
       userId: record.userId,
       name: record.requestDevice || 'Unknown device',
       deviceCodeId: record.id,
@@ -630,12 +672,17 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
   }
 
   const newHash = await hashPassword(newPassword);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash: newHash },
-  });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: newHash },
+    }),
+    prisma.webSession.deleteMany({ where: { userId } }),
+    prisma.cliDevice.updateMany({ where: { userId }, data: { revoked: true } }),
+    prisma.refreshToken.deleteMany({ where: { userId } }),
+  ]);
 
-  return res.json({ message: 'Password updated successfully' });
+  return res.json({ message: 'Password updated successfully. All active sessions have been revoked.' });
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
