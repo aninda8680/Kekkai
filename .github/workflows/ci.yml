@@ -78,6 +78,7 @@ jobs:
       DATABASE_URL: postgresql://ghost-env_test:ghost-env_test_pw@localhost:5432/ghost-env_test
       JWT_SECRET: ${{ secrets.CI_JWT_SECRET || 'ci-test-jwt-secret-must-be-32-chars-long' }}
       MASTER_KEK: ${{ secrets.CI_MASTER_KEK || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
+      AUDIT_HMAC_KEY: ${{ secrets.CI_AUDIT_HMAC_KEY || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
       NODE_ENV: test
 
     steps:
@@ -151,11 +152,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build API image
-        run: docker build -f apps/api/Dockerfile -t ghost-env-api:ci .
-      - name: Run Trivy vulnerability scanner
+        run: docker build -f apps/api/Dockerfile -t cloak-env-api:ci .
+      - name: Build Web image
+        run: docker build -f apps/kekkai-web/Dockerfile -t cloak-env-web:ci .
+      - name: Run Trivy vulnerability scanner on API
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ghost-env-api:ci
+          image-ref: cloak-env-api:ci
           format: sarif
           output: trivy-results.sarif
           severity: HIGH,CRITICAL
