@@ -266,8 +266,17 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A06] P0: Revocation Lag (15-Minute Replay Window) on Revoked Devices and Sessions
-- **Status:** OPEN
-- **Location:** [apps/api/src/middleware/auth.ts:50-65](file:///d:/MYSELF/Kekkai/apps/api/src/middleware/auth.ts#L50-L65), [apps/api/src/auth/tokens.ts:26-35](file:///d:/MYSELF/Kekkai/apps/api/src/auth/tokens.ts#L26-L35), [apps/api/src/controllers/sessions.controller.ts:46-75](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sessions.controller.ts#L46-L75)
+- **Status:** FIXED (Milestone 1.4 — commit `66ea601`)
+- **Location:** [apps/api/src/middleware/auth.ts](file:///d:/MYSELF/Kekkai/apps/api/src/middleware/auth.ts), [apps/api/src/auth/tokens.ts](file:///d:/MYSELF/Kekkai/apps/api/src/auth/tokens.ts), [apps/api/src/controllers/sessions.controller.ts](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sessions.controller.ts), [apps/api/src/controllers/auth.controller.ts](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/auth.controller.ts)
+- **What was Fixed:**
+  1. Injected `jti`, `sessionId` (for web tokens), and `deviceId` (for CLI tokens) claims into JWT access tokens in `tokens.ts`.
+  2. Implemented database primary key validation in `requireAuth` on every request:
+     - For web sessions: looks up `WebSession` by `id: sessionId`; rejects with HTTP 401 if revoked, expired, or user mismatched.
+     - For CLI devices: looks up `CliDevice` by `id: deviceId`; rejects with HTTP 401 if marked `revoked: true` or user mismatched.
+     - Implemented fail-closed error handling (HTTP 500) if the database is unreachable.
+  3. Bound `sessionId` on login and `deviceId` on device authorization polling and refresh rotation.
+  4. Updated `changePassword` to atomically revoke all web sessions, CLI devices, and refresh tokens for that user within a `prisma.$transaction`.
+  5. Added comprehensive test suite `apps/api/src/__tests__/m1-4-revocation.test.ts` verifying zero-lag revocation across web sessions, CLI devices, and password changes.
 - **What is Wrong:**
   1. Access tokens are stateless JWTs containing only `{ userId, tokenType }` with a 15-minute expiration.
   2. JWTs do not contain a unique `jti` (JWT ID), `sessionId`, or `deviceId`.
