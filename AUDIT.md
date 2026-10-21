@@ -247,8 +247,15 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A05] P0: Hardcoded KEK Version, Missing Key Rotation, Missing KMS Option & Unzeroed DEK Buffers
-- **Status:** OPEN
-- **Location:** [apps/api/src/crypto/kek.ts:15-82](file:///d:/MYSELF/Kekkai/apps/api/src/crypto/kek.ts#L15-L82), [apps/api/src/controllers/sync.controller.ts:41-49, 67, 223](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L41-L49), [apps/api/src/controllers/secrets.controller.ts:38-53, 150](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/secrets.controller.ts#L38-L53)
+- **Status:** FIXED (Milestone 1.5 — commit `247c5f6`)
+- **Location:** [apps/api/src/crypto/kek.ts](file:///d:/MYSELF/Kekkai/apps/api/src/crypto/kek.ts), [apps/api/src/controllers/sync.controller.ts](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts), [apps/api/src/controllers/secrets.controller.ts](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/secrets.controller.ts), [apps/api/src/controllers/environments.controller.ts](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/environments.controller.ts), [scripts/re-wrap-kek.ts](file:///d:/MYSELF/Kekkai/scripts/re-wrap-kek.ts), [docs/KEY_ROTATION.md](file:///d:/MYSELF/Kekkai/docs/KEY_ROTATION.md)
+- **What was Fixed:**
+  1. Implemented multi-version KEK key ring via `MASTER_KEKS` JSON map and `ACTIVE_KEK_VERSION` in `kek.ts`. Projects store `kekVersion` on wrapped DEK rows. Unwrapping dynamically looks up the matching key version; wrapping uses `ACTIVE_KEK_VERSION`.
+  2. Introduced extensible `KmsProvider` interface (`wrapKey`, `unwrapKey`, `getActiveKeyVersion`) and implemented `EnvKmsProvider` with backward-compatible single `MASTER_KEK` fallback.
+  3. Created automated zero-downtime re-wrapping migration script `scripts/re-wrap-kek.ts` (`npm run kek:rewrap`) that safely inspects all projects and re-wraps legacy DEKs under the active key version inside atomic database transactions.
+  4. Enforced best-effort memory zeroing (`try ... finally { dek.fill(0); }`) across all DEK call sites in `sync.controller.ts`, `secrets.controller.ts`, and `environments.controller.ts` to prevent residual key material from lingering in process memory.
+  5. Authored comprehensive operational runbook `docs/KEY_ROTATION.md` detailing dual-run deployment, re-wrap migration, AWS KMS / GCP Cloud KMS / HashiCorp Vault architecture, and incident recovery.
+  6. Added test suite `apps/api/src/__tests__/m1-5-kek-rotation.test.ts` (6 tests covering multi-version ring, unknown version rejection, re-wrapping, and memory zeroing).
 - **What is Wrong:**
   1. `export const KEK_VERSION = 'v1'` is a static constant in `kek.ts:15`.
   2. The application only reads `process.env.MASTER_KEK`. There is no key ring configuration, no mechanism to unwrap with an older KEK and re-wrap with a new active KEK, and no background re-encryption worker.
