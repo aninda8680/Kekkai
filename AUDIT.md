@@ -205,8 +205,15 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A04] P0: AAD Derivation Inconsistencies & `syncPush` Cryptographic Crash
-- **Status:** OPEN
-- **Location:** [apps/api/src/crypto/envelope.ts:90-97](file:///d:/MYSELF/Kekkai/apps/api/src/crypto/envelope.ts#L90-L97), [apps/api/src/controllers/sync.controller.ts:115-126](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L115-L126), [apps/api/src/controllers/environments.controller.ts:190-192](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/environments.controller.ts#L190-L192)
+- **Status:** FIXED (Milestone 1.2 — commits `6c5c5f3`, `3fb74de`, `d7f55f3`, `0d76584`, `b61294c`)
+- **Location:** [apps/api/src/crypto/envelope.ts:36-118](file:///d:/MYSELF/Kekkai/apps/api/src/crypto/envelope.ts#L36-L118), [apps/api/src/controllers/sync.controller.ts:80-227](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L80-L227), [apps/api/src/controllers/environments.controller.ts:160-282](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/environments.controller.ts#L160-L282)
+- **What was Fixed:**
+  1. Made `SecretAad` context strictly mandatory in both `encryptValue` and `decryptValue`. Eliminated fallback to database-stored `blob.aad`.
+  2. Fixed `syncPush` diff check to derive canonical `SecretAad` context for existing secret versions before decryption, resolving the GCM tag authentication failure and preventing redundant version minting.
+  3. Pre-allocated secret UUID via `crypto.randomUUID()` before calling `encryptValue` for new secrets so `secretId` is bound into AAD prior to database creation.
+  4. Updated `cloneEnvironment` to decrypt source secrets using source derived AAD and re-encrypt target secrets using target derived AAD inside an atomic database transaction.
+  5. Implemented `scripts/verify-ciphertexts.ts` (verified all 37 database rows) and `scripts/reencrypt-legacy.ts`.
+  6. Added comprehensive test suite `apps/api/src/__tests__/m1-2-crypto-correctness.test.ts` (20 tests covering NIST CAVP vectors, bit-flip tampering, transplantation rejection, and idempotent push).
 - **What is Wrong:**
   1. In `decryptValue` (`envelope.ts:93-96`), if `aadCtx` is omitted by the caller, it falls back to `Buffer.from(blob.aad, 'base64')` without validating that the stored AAD matches the actual database primary and foreign keys of the target row.
   2. In `syncPush` (`sync.controller.ts:115-123`), the diff logic checks if an existing secret's value changed by calling `decryptValue(dek, { ciphertext, nonce, authTag })` with NO `aadCtx` and NO `blob.aad`. Because the row was originally encrypted with AAD, AES-GCM decryption throws an authentication tag mismatch error!
@@ -383,8 +390,9 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-B08] P1: Non-Atomic Sync Push (Batch Operations Outside Database Transaction)
-- **Status:** OPEN
-- **Location:** [apps/api/src/controllers/sync.controller.ts:80-163](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L80-L163)
+- **Status:** FIXED (Milestone 1.2 — commits `3fb74de`, `b61294c`)
+- **Location:** [apps/api/src/controllers/sync.controller.ts:80-227](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L80-L227)
+- **What was Fixed:** All secret creates, version creates, soft-delete revivals, prunes, and transactional audit logging in `syncPush` are now wrapped in an atomic `prisma.$transaction(async (tx) => { ... }, { maxWait: 10000, timeout: 30000 })`. Any failure mid-batch rolls back the entire push cleanly.
 - **What is Wrong:** `syncPush` executes database creates and updates across a loop of secrets using standalone `prisma.secret.create`, `prisma.secretVersion.create`, and `prisma.secret.update` calls without wrapping them in `prisma.$transaction`.
 - **Risk:** If secret 15 out of 30 fails (due to database constraint, timeout, or server restart), secrets 1–14 remain committed and 15–30 are lost. The environment is left in a corrupted, half-synchronized state.
 - **Recommended Fix:** Wrap the entire push diff application inside `prisma.$transaction(async (tx) => { ... })`.
