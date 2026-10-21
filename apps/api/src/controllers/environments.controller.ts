@@ -279,7 +279,7 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
       },
       tx
     );
-  });
+  }, { maxWait: 10000, timeout: 30000 });
 
   return res.json({ cloned, targetEnvId });
 };

@@ -82,8 +82,9 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
   const results: { key: string; version: number; status: string }[] = [];
   const incomingKeySet = new Set(secrets.map((s) => s.key));
 
-  await prisma.$transaction(async (tx) => {
-    for (const { key, value } of secrets) {
+  await prisma.$transaction(
+    async (tx) => {
+      for (const { key, value } of secrets) {
       const existingSecret = existingMap.get(key);
 
       if (!existingSecret) {
@@ -223,7 +224,7 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
         tx
       );
     }
-  });
+  }, { maxWait: 10000, timeout: 30000 });
 
   // Calculate new revision
   const currentActive = await prisma.secret.findMany({
