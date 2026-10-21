@@ -93,7 +93,7 @@ The following items from the checklist were audited against active code:
 | **Email Verification Endpoint** | **DONE** (Verify) / **MISSING** (Resend) | `GET /api/auth/verify-email?token=...` exists in [auth.routes.ts:27](file:///d:/MYSELF/Kekkai/apps/api/src/routes/auth.routes.ts#L27) and [auth.controller.ts:129-146](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/auth.controller.ts#L129-L146). Validates expiration and sets `emailVerified: true`. Resend verification email route is MISSING. |
 | **Project & Env Update / Delete Routes** | **DONE** | `PATCH/DELETE /api/projects/:projectId` exist in [projects.routes.ts:28-29](file:///d:/MYSELF/Kekkai/apps/api/src/routes/projects.routes.ts#L28-L29) and [projects.controller.ts:105-154](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/projects.controller.ts#L105-L154). `PATCH/DELETE /api/projects/:projectId/environments/:envId` exist in [projects.routes.ts:49-50](file:///d:/MYSELF/Kekkai/apps/api/src/routes/projects.routes.ts#L49-L50) and [environments.controller.ts:65-119](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/environments.controller.ts#L65-L119). |
 | **CORS Configuration** | **DONE** | Implemented in [server.ts:88-101](file:///d:/MYSELF/Kekkai/apps/api/src/server.ts#L88-L101). Restricts origins to `process.env.ALLOWED_ORIGINS` (defaults to `http://localhost:3000`). Rejects disallowed origins via error callback. |
-| **JWT Algorithm Pinning & Claims** | **MISSING** | In [tokens.ts:30](file:///d:/MYSELF/Kekkai/apps/api/src/auth/tokens.ts#L30) and [auth.ts:51](file:///d:/MYSELF/Kekkai/apps/api/src/middleware/auth.ts#L51), tokens are signed and verified without `algorithms: ['HS256']`, and lack `iss` (issuer) and `aud` (audience) claims. |
+| **JWT Algorithm Pinning & Claims** | **DONE** | Pinned `algorithms: ['HS256']` on verification in [tokens.ts:38](file:///d:/MYSELF/Kekkai/apps/api/src/auth/tokens.ts#L38) and [auth.ts:51](file:///d:/MYSELF/Kekkai/apps/api/src/middleware/auth.ts#L51); enforced `iss: 'cloak-env-api'` and `aud: 'cloak-env-client'` (commit `f207a6c`). |
 | **Unique (environmentId, key)** | **DONE** | Schema constraint `@@unique([environmentId, key])` is present on the `Secret` model in [schema.prisma:235](file:///d:/MYSELF/Kekkai/prisma/schema.prisma#L235). |
 | **Request Body Size Limit** | **DONE** | Strict 256KB request body limit enforced at [server.ts:103](file:///d:/MYSELF/Kekkai/apps/api/src/server.ts#L103) via `express.json({ limit: '256kb' })`. |
 | **Secret Value Size Limit** | **DONE** | Enforced at 64KB (65,536 characters) in [sync.controller.ts:32](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L32) and [secrets.controller.ts:32](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/secrets.controller.ts#L32). |
@@ -149,7 +149,7 @@ The following items from the checklist were audited against active code:
 ### SECTION A: P0 SECURITY INVARIANT VIOLATIONS
 
 #### [SEC-A01] P0: Audit Log Deletion Endpoint Exposed & Foreign Key Cascade Deletion
-- **Status:** OPEN
+- **Status:** IN-PROGRESS (`DELETE /api/audit` route removed in commit `e1ee3e5`; DB migration in M1.3)
 - **Location:** [apps/api/src/routes/audit.routes.ts:10](file:///d:/MYSELF/Kekkai/apps/api/src/routes/audit.routes.ts#L10), [apps/api/src/controllers/audit.controller.ts:84-105](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/audit.controller.ts#L84-L105), [prisma/schema.prisma:274](file:///d:/MYSELF/Kekkai/prisma/schema.prisma#L274)
 - **What is Wrong:**
   1. `router.delete('/', deleteAuditLogs)` is mounted and reachable by any authenticated user.
@@ -261,7 +261,7 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A07] P0: Service Token Scope & Environment Bypass on `/reveal`
-- **Status:** OPEN
+- **Status:** FIXED (commit `dd36cb5`)
 - **Location:** [apps/api/src/routes/projects.routes.ts:63-67](file:///d:/MYSELF/Kekkai/apps/api/src/routes/projects.routes.ts#L63-L67), [apps/api/src/middleware/auth.ts:106-112](file:///d:/MYSELF/Kekkai/apps/api/src/middleware/auth.ts#L106-L112), [apps/api/src/controllers/secrets.controller.ts:104-120](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/secrets.controller.ts#L104-L120)
 - **What is Wrong:**
   1. Route `/:projectId/environments/:envId/secrets/:id/reveal` uses middleware `requireCliToken`.
@@ -277,7 +277,7 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A08] P0: Service Token Read-Only Scope Bypass on `POST /sync/push`
-- **Status:** OPEN
+- **Status:** FIXED (commit `dd36cb5`)
 - **Location:** [apps/api/src/routes/sync.routes.ts:9-12](file:///d:/MYSELF/Kekkai/apps/api/src/routes/sync.routes.ts#L9-L12), [apps/api/src/controllers/sync.controller.ts:53-66](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L53-L66)
 - **What is Wrong:**
   1. `sync.routes.ts` applies `requireCliToken` globally to both `/push` and `/pull`.
@@ -292,7 +292,7 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A09] P0: Route-by-Route IDOR & Parameter Scoping Gaps
-- **Status:** OPEN
+- **Status:** FIXED (commit `42910b2`)
 - **Location:** [apps/api/src/controllers/environments.controller.ts:122-158](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/environments.controller.ts#L122-L158), [apps/api/src/controllers/secrets.controller.ts](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/secrets.controller.ts)
 - **What is Wrong:**
   1. In `cloneEnvironment`, `envId` is loaded without checking `where: { id: envId, projectId }`.
@@ -703,7 +703,7 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-F02] P1: Ambiguous Test Assertion Masking RBAC Behavior
-- **Status:** OPEN
+- **Status:** FIXED (commit `0e95aab`)
 - **Location:** [apps/api/src/__tests__/security.test.ts:231-237](file:///d:/MYSELF/Kekkai/apps/api/src/__tests__/security.test.ts#L231-L237)
 - **What is Wrong:** In `security.test.ts:236`, the test checks: `expect([200, 403]).toContain(res.status)`. The test author accepted either 200 or 403 because they were uncertain whether VIEWER was allowed to pull secrets!
 - **Risk:** Test passes regardless of whether an authorization regression grants or blocks access, giving a false sense of security.
