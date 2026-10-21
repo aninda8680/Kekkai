@@ -102,6 +102,10 @@ export const listSecrets = async (req: AuthRequest, res: Response) => {
 // P0.2: Audit FIRST, reveal SECOND. If audit fails → 500, no plaintext.
 
 export const revealSecret = async (req: AuthRequest, res: Response) => {
+  if (req.user?.tokenType !== 'cli') {
+    return res.status(403).json({ error: 'CLI token required' });
+  }
+
   const { id } = req.params;
 
   const secret = await prisma.secret.findUnique({

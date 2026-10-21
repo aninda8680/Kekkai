@@ -51,6 +51,10 @@ async function getOrCreateDek(projectId: string): Promise<Buffer> {
 // ─── POST /sync/push ──────────────────────────────────────────────────────
 
 export const syncPush = async (req: AuthRequest, res: Response) => {
+  if (req.user?.tokenType !== 'cli') {
+    return res.status(403).json({ error: 'CLI token required to push secrets' });
+  }
+
   const parsed = PushSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input', details: parsed.error.issues });
 
@@ -206,6 +210,9 @@ export const syncPull = async (req: AuthRequest, res: Response) => {
   if (req.user?.tokenType === 'service') {
     if (req.user.serviceEnvId && req.user.serviceEnvId !== environmentId) {
       return res.status(403).json({ error: 'Service token is not scoped to this environment' });
+    }
+    if (req.user.serviceProjectId && req.user.serviceProjectId !== projectId) {
+      return res.status(403).json({ error: 'Service token is not scoped to this project' });
     }
   } else {
     const access = await canAccessEnvironmentSecrets(req.user!.id, environmentId, 'read_values');

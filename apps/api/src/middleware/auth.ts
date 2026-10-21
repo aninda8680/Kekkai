@@ -24,6 +24,7 @@ export interface AuthUser {
   tokenType: 'web' | 'cli' | 'service';
   // For service tokens — scope restriction
   serviceTokenId?: string;
+  serviceProjectId?: string;
   serviceEnvId?: string;
 }
 
@@ -100,26 +101,44 @@ async function handleServiceToken(
     id: serviceToken.userId,
     tokenType: 'service',
     serviceTokenId: serviceToken.id,
+    serviceProjectId: serviceToken.projectId,
     serviceEnvId: serviceToken.environmentId,
   };
+
+  // Deny-by-default: Service tokens are valid ONLY for POST /api/sync/pull
+  const cleanUrl = (req.originalUrl || req.url || '').split('?')[0];
+  const isSyncPull =
+    req.method === 'POST' &&
+    (cleanUrl === '/api/sync/pull' || (req.baseUrl === '/api/sync' && req.path === '/pull'));
+
+  if (!isSyncPull) {
+    return res.status(403).json({
+      error: 'Service tokens cannot perform this action. Valid ONLY for POST /api/sync/pull.',
+    });
+  }
+
   return next();
 }
 
 /**
- * Middleware — blocks web-session tokens from value-returning endpoints.
- * Use on /reveal and all /sync routes.
+ * Middleware — blocks web-session tokens and service tokens from CLI-only endpoints.
+ * Use on /reveal and /sync/push.
  */
 export const requireCliToken = (req: AuthRequest, res: Response, next: NextFunction) => {
   const tokenType = req.user?.tokenType;
-  if (tokenType === 'cli' || tokenType === 'service') return next();
+  if (tokenType === 'cli') return next();
+  if (tokenType === 'service') {
+    return res.status(403).json({
+      error: 'Service tokens cannot perform this action. Use a CLI token.',
+    });
+  }
   return res.status(403).json({
     error: 'This endpoint requires a CLI token. Use `cloak-env login` to authenticate.',
   });
 };
 
 /**
- * Middleware — service tokens can ONLY call pull and run, nothing else.
- * Prevents service token scope creep.
+ * Middleware — service tokens cannot call administrative or user-only actions.
  */
 export const blockServiceTokens = (req: AuthRequest, res: Response, next: NextFunction) => {
   if (req.user?.tokenType === 'service') {
@@ -131,16 +150,55 @@ export const blockServiceTokens = (req: AuthRequest, res: Response, next: NextFu
 };
 
 /**
- * Middleware — validate service token is scoped to the requested environment.
- * Call on /sync routes after requireAuth.
+ * Middleware — scope service tokens to their specific project and environment.
+ * Validates requested environment and project match the token scope. Denies web tokens.
  */
-export const requireServiceTokenEnvScope = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (req.user?.tokenType !== 'service') return next(); // not a service token — skip
-  const requestedEnvId = req.body?.environmentId || req.params?.envId;
-  if (requestedEnvId && req.user.serviceEnvId !== requestedEnvId) {
+export const requireServiceTokenScope = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const tokenType = req.user?.tokenType;
+  if (tokenType === 'web') {
     return res.status(403).json({
-      error: 'Service token is not scoped to this environment',
+      error: 'This endpoint requires a CLI or service token.',
     });
   }
-  return next();
+  if (tokenType === 'cli') {
+    return next();
+  }
+  if (tokenType === 'service') {
+    if (req.method !== 'POST') {
+      return res.status(403).json({
+        error: 'Service tokens are valid ONLY for POST /api/sync/pull',
+      });
+    }
+
+    const requestedEnvId = req.body?.environmentId || req.user.serviceEnvId;
+    if (!requestedEnvId) {
+      return res.status(400).json({ error: 'environmentId required' });
+    }
+
+    if (req.user.serviceEnvId && req.user.serviceEnvId !== requestedEnvId) {
+      return res.status(403).json({
+        error: 'Service token is not scoped to this environment',
+      });
+    }
+
+    const env = await prisma.environment.findUnique({
+      where: { id: requestedEnvId },
+      select: { projectId: true },
+    });
+    if (!env) {
+      return res.status(404).json({ error: 'Environment not found' });
+    }
+
+    if (req.user.serviceProjectId && req.user.serviceProjectId !== env.projectId) {
+      return res.status(403).json({
+        error: 'Service token is not scoped to this project',
+      });
+    }
+
+    return next();
+  }
+
+  return res.status(401).json({ error: 'Unauthorized' });
 };
+
+export const requireServiceTokenEnvScope = requireServiceTokenScope;
