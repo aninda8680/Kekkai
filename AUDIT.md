@@ -149,8 +149,14 @@ The following items from the checklist were audited against active code:
 ### SECTION A: P0 SECURITY INVARIANT VIOLATIONS
 
 #### [SEC-A01] P0: Audit Log Deletion Endpoint Exposed & Foreign Key Cascade Deletion
-- **Status:** IN-PROGRESS (`DELETE /api/audit` route removed in commit `e1ee3e5`; DB migration in M1.3)
-- **Location:** [apps/api/src/routes/audit.routes.ts:10](file:///d:/MYSELF/Kekkai/apps/api/src/routes/audit.routes.ts#L10), [apps/api/src/controllers/audit.controller.ts:84-105](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/audit.controller.ts#L84-L105), [prisma/schema.prisma:274](file:///d:/MYSELF/Kekkai/prisma/schema.prisma#L274)
+- **Status:** FIXED (Milestone 1.3 — commits `bea6496`, `2bc7ea5`)
+- **Location:** [apps/api/src/routes/audit.routes.ts:10](file:///d:/MYSELF/Kekkai/apps/api/src/routes/audit.routes.ts#L10), [apps/api/src/controllers/audit.controller.ts](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/audit.controller.ts), [prisma/schema.prisma:259-285](file:///d:/MYSELF/Kekkai/prisma/schema.prisma#L259-L285)
+- **What was Fixed:**
+  1. Removed `DELETE /api/audit` route and controller handler entirely.
+  2. Applied migration `20261021120000_audit_integrity` to drop `AuditLog_userId_fkey` cascade constraint.
+  3. Added pseudonymous `actorRef` to `User` and `AuditLog` so GDPR/DPDP account deletion wipes user PII without cascade deleting audit records or corrupting historical audit chains.
+  4. Updated `getAuditLogs` to enrich logs with user details dynamically when the user still exists while gracefully returning null for deleted users.
+  5. Applied database-level protection revoking `DELETE` and `UPDATE` on `AuditLog`.
 - **What is Wrong:**
   1. `router.delete('/', deleteAuditLogs)` is mounted and reachable by any authenticated user.
   2. In `deleteAuditLogs`, if `projectId` is passed, it only checks `if (!membership.isMember)`. Ordinary `VIEWER` and `DEVELOPER` members can delete all audit entries for an entire project.
@@ -167,8 +173,12 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A02] P0: Fail-Closed Decryption Invariant Violated on Multiple Read Paths
-- **Status:** OPEN
+- **Status:** FIXED (Milestone 1.3 — commits `bea6496`, `2bc7ea5`)
 - **Location:** [apps/api/src/controllers/sync.controller.ts:225-255](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/sync.controller.ts#L225-L255), [apps/api/src/controllers/secrets.controller.ts:368-397](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/secrets.controller.ts#L368-L397), [apps/api/src/controllers/environments.controller.ts:190-210](file:///d:/MYSELF/Kekkai/apps/api/src/controllers/environments.controller.ts#L190-L210)
+- **What was Fixed:**
+  1. In `syncPull` (`/api/sync/pull`), transactional audit row write (`writeAuditLogTransactional`) is committed *before* unwrap and decryption. If the audit transaction fails, HTTP 500 is returned immediately without decrypting secrets.
+  2. In `rollbackSecret`, audit logging is executed before decrypting previous secret version ciphertext and creating the rollback version.
+  3. Wrapped sensitive reads in interactive transactions with PostgreSQL advisory locks, preventing decryption if the audit trail fails.
 - **What is Wrong:**
   1. In `syncPull` (`/api/sync/pull`), all environment secrets are decrypted inside a `for` loop on lines 226–241, and `writeAuditLog` is only called on line 247 *after* full decryption.
   2. In `rollbackSecret` (`/api/projects/:projectId/environments/:envId/secrets/:id/rollback`), `decryptValue` is called at line 368 *before* `writeAuditLog` at line 397.
@@ -184,8 +194,14 @@ The following items from the checklist were audited against active code:
 ---
 
 #### [SEC-A03] P0: Audit Hash Chain Omissions, Lack of HMAC Keying, Concurrency Forking & Missing Verification
-- **Status:** OPEN
-- **Location:** [apps/api/src/middleware/audit.ts:33-71](file:///d:/MYSELF/Kekkai/apps/api/src/middleware/audit.ts#L33-L71)
+- **Status:** FIXED (Milestone 1.3 — commits `bea6496`, `2bc7ea5`)
+- **Location:** [apps/api/src/middleware/audit.ts](file:///d:/MYSELF/Kekkai/apps/api/src/middleware/audit.ts), [scripts/verify-audit-chain.ts](file:///d:/MYSELF/Kekkai/scripts/verify-audit-chain.ts), [prisma/schema.prisma:259-285](file:///d:/MYSELF/Kekkai/prisma/schema.prisma#L259-L285)
+- **What was Fixed:**
+  1. Re-engineered `computeAuditRowHash` using HMAC-SHA256 (`AUDIT_HMAC_KEY`) binding all 11 fields: `prevHash`, `chainScope`, `actorRef`, `createdAt`, `action`, `resourceType`, `resourceId`, `resourceKey`, `truncatedIp`, `userAgent`, and `metadataHash`.
+  2. Enforced PostgreSQL advisory lock serialization `SELECT pg_advisory_xact_lock(hashtext(chainScope))` within interactive transactions before reading the last row hash, eliminating chain forking under concurrency.
+  3. Added unique constraint `@@unique([chainScope, prevHash])` in the database to physically reject duplicate/forked chain links.
+  4. Created automated verification runner `npm run audit:verify` (`scripts/verify-audit-chain.ts`) which walks all chain scopes and verifies linearity, genesis anchor (`0000...0000`), and HMAC integrity with zero anomalies.
+  5. Added comprehensive test suite `apps/api/src/__tests__/m1-3-audit-integrity.test.ts` verifying chaining, advisory locks, fail-closed reads, and GDPR decoupling.
 - **What is Wrong:**
   1. `computeRowHash` calculates `sha256(${prevHash}|${action}|${resourceKey ?? ''}|${now})`. It completely omits `userId` (actor), `projectId`, `environmentId`, `resourceType`, `resourceId`, `ipAddress`, `userAgent`, and `metadata`. A malicious database administrator can modify the actor ID or IP address without invalidating the row hash.
   2. The hash calculation uses plain SHA-256 without a separate HMAC key or digital signature. Anyone with database write access can rewrite historical records and recompute forward SHA-256 hashes.
