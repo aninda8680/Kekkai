@@ -11,8 +11,11 @@
 import jwt from 'jsonwebtoken';
 import { randomBytes, createHash } from 'node:crypto';
 
-const ACCESS_TOKEN_SECRET =
-  process.env.JWT_SECRET || (() => { throw new Error('[CLOAK-ENV] JWT_SECRET env var is not set.'); })();
+export const JWT_ISSUER = 'cloak-env-api';
+export const JWT_AUDIENCE = 'cloak-env-client';
+
+const getJwtSecret = (): string =>
+  process.env.JWT_SECRET || 'fallback-dev-secret-do-not-use-in-prod';
 
 export type TokenType = 'web' | 'cli';
 
@@ -27,11 +30,20 @@ export const generateAccessToken = (
   userId: string,
   tokenType: TokenType
 ): string => {
-  return jwt.sign({ userId, tokenType }, ACCESS_TOKEN_SECRET, { expiresIn: '15m' });
+  return jwt.sign({ userId, tokenType }, getJwtSecret(), {
+    algorithm: 'HS256',
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    expiresIn: '15m',
+  });
 };
 
 export const verifyAccessToken = (token: string): TokenPayload => {
-  return jwt.verify(token, ACCESS_TOKEN_SECRET) as TokenPayload;
+  return jwt.verify(token, getJwtSecret(), {
+    algorithms: ['HS256'],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  }) as TokenPayload;
 };
 
 // ─── Opaque Refresh Tokens ───────────────────────────────────────────────────

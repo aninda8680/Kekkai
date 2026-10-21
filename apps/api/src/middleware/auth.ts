@@ -15,6 +15,8 @@ import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import prisma from '../db/prisma';
 
+import { JWT_ISSUER, JWT_AUDIENCE } from '../auth/tokens';
+
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-dev-secret-do-not-use-in-prod';
 
 export interface AuthUser {
@@ -48,7 +50,11 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
 
   // JWT path for web/cli tokens
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as {
+    const payload = jwt.verify(token, JWT_SECRET, {
+      algorithms: ['HS256'],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    }) as {
       userId: string;
       tokenType: 'web' | 'cli';
     };
