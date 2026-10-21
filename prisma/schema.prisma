@@ -22,11 +22,11 @@ model User {
   recoveryCodes         String[]        // bcrypt-hashed recovery codes
   failedLoginAttempts   Int             @default(0)
   lockedUntil           DateTime?
+  actorRef              String          @unique @default(uuid())
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
   projects              Project[]       @relation("ProjectOwner")
   memberships           ProjectMember[]
-  auditLogs             AuditLog[]
   refreshTokens         RefreshToken[]
   deviceCodes           DeviceCode[]
   serviceTokens         ServiceToken[]
@@ -258,7 +258,11 @@ model SecretVersion {
 
 model AuditLog {
   id            String   @id @default(uuid())
-  userId        String
+  userId        String?
+  actorRef      String?
+  chainScope    String   @default("global")
+  hashVersion   Int      @default(1)
+  keyVersion    String   @default("v1")
   action        String   // USER_LOGIN | SECRET_CREATED | SECRET_ACCESSED | SECRET_DELETED | etc.
   resourceType  String?  // SECRET | PROJECT | ENVIRONMENT
   resourceId    String?
@@ -269,11 +273,13 @@ model AuditLog {
   userAgent     String?
   metadata      String?  // JSON string for additional context
   prevHash      String?  // P2.1: hash chaining for append-only integrity
-  rowHash       String?  // SHA-256(prevHash + action + resourceKey + createdAt)
+  rowHash       String?  // HMAC-SHA256
   createdAt     DateTime @default(now())
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([chainScope, prevHash])
   @@index([userId])
-  @@index([projectId])
+  @@index([actorRef])
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([chainScope, createdAt(sort: Desc)])
   @@index([createdAt])
 }
