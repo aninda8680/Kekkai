@@ -14,7 +14,8 @@
     "dev:all": "docker-compose up -d --wait && npx prisma generate && npx prisma db push --accept-data-loss && npm run dev",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
-    "audit:verify": "npx tsx scripts/verify-audit-chain.ts"
+    "audit:verify": "npx tsx scripts/verify-audit-chain.ts",
+    "kek:rewrap": "npx tsx scripts/re-wrap-kek.ts"
   },
   "devDependencies": {
     "concurrently": "^9.2.4",

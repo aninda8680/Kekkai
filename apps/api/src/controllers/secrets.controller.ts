@@ -22,7 +22,7 @@ import {
   canAccessProtectedEnvironment,
   canAccessEnvironmentSecrets,
 } from '../middleware/rbac';
-import { wrapDek, unwrapDek, KEK_VERSION } from '../crypto/kek';
+import { wrapDek, unwrapDek, getActiveKekVersion } from '../crypto/kek';
 import { generateDek, encryptValue, decryptValue, buildSecretAad } from '../crypto/envelope';
 
 // ─── Input Schemas ────────────────────────────────────────────────────────
@@ -40,14 +40,15 @@ async function getOrCreateDek(projectId: string): Promise<Buffer> {
   if (!project) throw new Error('Project not found');
 
   if (project.wrappedDek) {
-    return unwrapDek(project.wrappedDek, projectId);  // P0.3: pass projectId as AAD
+    return unwrapDek(project.wrappedDek, projectId, project.kekVersion);
   }
 
   const dek = generateDek();
-  const wrapped = wrapDek(dek, projectId);  // P0.3: pass projectId as AAD
+  const activeKek = getActiveKekVersion();
+  const wrapped = wrapDek(dek, projectId, activeKek);
   await prisma.project.update({
     where: { id: projectId },
-    data: { wrappedDek: wrapped, kekVersion: KEK_VERSION },
+    data: { wrappedDek: wrapped, kekVersion: activeKek },
   });
   return dek;
 }
@@ -174,6 +175,8 @@ export const revealSecret = async (req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('[decrypt] Failed for secret', secret.id, '— possible AAD mismatch or tamper');
     return res.status(500).json({ error: 'Decryption failed — data integrity error' });
+  } finally {
+    dek.fill(0);
   }
 
   return res.json({ key: secret.key, value: plaintext, version: version.version });
@@ -218,8 +221,14 @@ export const upsertSecret = async (req: AuthRequest, res: Response) => {
 
   // P0.3: Encrypt with AAD bound to this exact row
   const dek = await getOrCreateDek(resolvedProjectId);
-  const aadCtx = { projectId: resolvedProjectId, environmentId, secretId: secret.id, key, version: nextVersion };
-  const encrypted = encryptValue(dek, value, aadCtx);
+  const activeKek = getActiveKekVersion();
+  let encrypted;
+  try {
+    const aadCtx = { projectId: resolvedProjectId, environmentId, secretId: secret.id, key, version: nextVersion };
+    encrypted = encryptValue(dek, value, aadCtx);
+  } finally {
+    dek.fill(0);
+  }
 
   await prisma.secretVersion.create({
     data: {
@@ -229,7 +238,7 @@ export const upsertSecret = async (req: AuthRequest, res: Response) => {
       nonce: encrypted.nonce,
       authTag: encrypted.authTag,
       aad: encrypted.aad ?? null,   // store AAD bytes (not secret) for audit
-      kekVersion: KEK_VERSION,
+      kekVersion: activeKek,
       createdById: req.user!.id,
     },
   });
@@ -422,24 +431,30 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
   // P0.3: Re-encrypt with new AAD bound to the new version number
   // This ensures the rolled-back value gets fresh AAD context (not the old version's AAD)
   const dek = await getOrCreateDek(resolvedProjectId);
-  // Decrypt old version using derived canonical AAD
-  const oldAadCtx = {
-    projectId: resolvedProjectId,
-    environmentId: secret.environmentId,
-    secretId: id,
-    key: secret.key,
-    version: targetVersion.version,
-  };
-  const plaintext = decryptValue(dek, {
-    ciphertext: targetVersion.ciphertext,
-    nonce: targetVersion.nonce,
-    authTag: targetVersion.authTag,
-    aad: targetVersion.aad ?? undefined,
-  }, oldAadCtx);
+  const activeKek = getActiveKekVersion();
+  let reEncrypted: any;
+  try {
+    // Decrypt old version using derived canonical AAD
+    const oldAadCtx = {
+      projectId: resolvedProjectId,
+      environmentId: secret.environmentId,
+      secretId: id,
+      key: secret.key,
+      version: targetVersion.version,
+    };
+    const plaintext = decryptValue(dek, {
+      ciphertext: targetVersion.ciphertext,
+      nonce: targetVersion.nonce,
+      authTag: targetVersion.authTag,
+      aad: targetVersion.aad ?? undefined,
+    }, oldAadCtx);
 
-  // Re-encrypt with new version's AAD
-  const newAadCtx = { ...oldAadCtx, version: nextVersion };
-  const reEncrypted = encryptValue(dek, plaintext, newAadCtx);
+    // Re-encrypt with new version's AAD
+    const newAadCtx = { ...oldAadCtx, version: nextVersion };
+    reEncrypted = encryptValue(dek, plaintext, newAadCtx);
+  } finally {
+    dek.fill(0);
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.secretVersion.create({
@@ -450,7 +465,7 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
         nonce: reEncrypted.nonce,
         authTag: reEncrypted.authTag,
         aad: reEncrypted.aad ?? null,
-        kekVersion: KEK_VERSION,
+        kekVersion: activeKek,
         createdById: req.user!.id,
       },
     });

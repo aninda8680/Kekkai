@@ -23,7 +23,7 @@ import {
   ROLES_THAT_CAN_WRITE,
   canAccessEnvironmentSecrets,
 } from '../middleware/rbac';
-import { wrapDek, unwrapDek, KEK_VERSION } from '../crypto/kek';
+import { wrapDek, unwrapDek, getActiveKekVersion, KEK_VERSION } from '../crypto/kek';
 import { generateDek, encryptValue, decryptValue } from '../crypto/envelope';
 
 const PushSchema = z.object({
@@ -42,10 +42,11 @@ const PullSchema = z.object({
 async function getOrCreateDek(projectId: string): Promise<Buffer> {
   const project = await prisma.project.findUnique({ where: { id: projectId } });
   if (!project) throw new Error('Project not found');
-  if (project.wrappedDek) return unwrapDek(project.wrappedDek, projectId);
+  if (project.wrappedDek) return unwrapDek(project.wrappedDek, projectId, project.kekVersion);
   const dek = generateDek();
-  const wrapped = wrapDek(dek, projectId);
-  await prisma.project.update({ where: { id: projectId }, data: { wrappedDek: wrapped, kekVersion: KEK_VERSION } });
+  const activeKek = getActiveKekVersion();
+  const wrapped = wrapDek(dek, projectId, activeKek);
+  await prisma.project.update({ where: { id: projectId }, data: { wrappedDek: wrapped, kekVersion: activeKek } });
   return dek;
 }
 
@@ -69,9 +70,10 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
     return res.status(403).json({ error: access.reason ?? 'Insufficient permissions' });
   }
 
+  const activeKek = getActiveKekVersion();
   const dek = await getOrCreateDek(projectId);
-
-  // Load existing secrets for diff computation
+  try {
+    // Load existing secrets for diff computation
   const existing = await prisma.secret.findMany({
     where: { environmentId },
     include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
@@ -115,7 +117,7 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
             nonce: encrypted.nonce,
             authTag: encrypted.authTag,
             aad: encrypted.aad,
-            kekVersion: KEK_VERSION,
+            kekVersion: activeKek,
             createdById: req.user!.id,
           },
         });
@@ -176,7 +178,7 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
             nonce: encrypted.nonce,
             authTag: encrypted.authTag,
             aad: encrypted.aad,
-            kekVersion: KEK_VERSION,
+            kekVersion: activeKek,
             createdById: req.user!.id,
           },
         });
@@ -234,7 +236,10 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
   const totalVersions = currentActive.reduce((acc, s) => acc + (s.versions[0]?.version ?? 0), 0);
   const revision = `${currentActive.length}.${totalVersions}`;
 
-  return res.json({ diff, results, revision });
+    return res.json({ diff, results, revision });
+  } finally {
+    dek.fill(0);
+  }
 };
 
 // ─── POST /sync/pull ──────────────────────────────────────────────────────
@@ -285,28 +290,31 @@ export const syncPull = async (req: AuthRequest, res: Response) => {
   }
 
   const dek = await getOrCreateDek(projectId);
+  try {
+    const decrypted: Record<string, string> = {};
+    for (const secret of secrets) {
+      const v = secret.versions[0];
+      if (!v) continue;
+      decrypted[secret.key] = decryptValue(dek, {
+        ciphertext: v.ciphertext,
+        nonce: v.nonce,
+        authTag: v.authTag,
+        aad: v.aad ?? undefined
+      }, {
+        projectId,
+        environmentId: environmentId,
+        secretId: secret.id,
+        key: secret.key,
+        version: v.version
+      });
+    }
 
-  const decrypted: Record<string, string> = {};
-  for (const secret of secrets) {
-    const v = secret.versions[0];
-    if (!v) continue;
-    decrypted[secret.key] = decryptValue(dek, {
-      ciphertext: v.ciphertext,
-      nonce: v.nonce,
-      authTag: v.authTag,
-      aad: v.aad ?? undefined
-    }, {
-      projectId,
-      environmentId: environmentId,
-      secretId: secret.id,
-      key: secret.key,
-      version: v.version
-    });
+    // Calculate vault revision
+    const totalVersions = secrets.reduce((acc, s) => acc + (s.versions[0]?.version ?? 0), 0);
+    const revision = `${secrets.length}.${totalVersions}`;
+
+    return res.json({ secrets: decrypted, revision });
+  } finally {
+    dek.fill(0);
   }
-
-  // Calculate vault revision
-  const totalVersions = secrets.reduce((acc, s) => acc + (s.versions[0]?.version ?? 0), 0);
-  const revision = `${secrets.length}.${totalVersions}`;
-
-  return res.json({ secrets: decrypted, revision });
 };

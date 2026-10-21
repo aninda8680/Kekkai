@@ -8,7 +8,7 @@ import prisma from '../db/prisma';
 import { AuthRequest } from '../middleware/auth';
 import { getProjectMembership, ROLES_THAT_CAN_WRITE, canAccessEnvironmentSecrets } from '../middleware/rbac';
 import { writeAuditLog, writeAuditLogTransactional } from '../middleware/audit';
-import { unwrapDek, wrapDek, KEK_VERSION } from '../crypto/kek';
+import { unwrapDek, wrapDek, getActiveKekVersion } from '../crypto/kek';
 import { generateDek, encryptValue, decryptValue } from '../crypto/envelope';
 
 const CreateEnvSchema = z.object({
@@ -150,9 +150,10 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
   const project = await prisma.project.findUnique({ where: { id: projectId } });
   if (!project?.wrappedDek) return res.status(400).json({ error: 'Source project has no DEK — push secrets first' });
 
-  const dek = unwrapDek(project.wrappedDek, projectId);
-
-  let sourceSecrets = await prisma.secret.findMany({
+  const activeKek = getActiveKekVersion();
+  const dek = unwrapDek(project.wrappedDek, projectId, project.kekVersion);
+  try {
+    let sourceSecrets = await prisma.secret.findMany({
     where: { environmentId: envId, deletedAt: null },
     include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
   });
@@ -229,7 +230,7 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
             nonce: encrypted.nonce,
             authTag: encrypted.authTag,
             aad: encrypted.aad,
-            kekVersion: KEK_VERSION,
+            kekVersion: activeKek,
             createdById: req.user!.id,
           },
         });
@@ -255,7 +256,7 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
             nonce: encrypted.nonce,
             authTag: encrypted.authTag,
             aad: encrypted.aad,
-            kekVersion: KEK_VERSION,
+            kekVersion: activeKek,
             createdById: req.user!.id,
           },
         });
@@ -281,5 +282,8 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
     );
   }, { maxWait: 10000, timeout: 30000 });
 
-  return res.json({ cloned, targetEnvId });
+    return res.json({ cloned, targetEnvId });
+  } finally {
+    dek.fill(0);
+  }
 };

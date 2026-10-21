@@ -27,13 +27,18 @@ import { z } from 'zod';
 const EnvSchema = z.object({
   DATABASE_URL: z.string().url('DATABASE_URL must be a valid URL'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  MASTER_KEK: z.string().length(64, 'MASTER_KEK must be exactly 64 hex characters'),
+  MASTER_KEK: z.string().length(64, 'MASTER_KEK must be exactly 64 hex characters').optional(),
+  MASTER_KEKS: z.string().optional(),
+  ACTIVE_KEK_VERSION: z.string().optional(),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.string().optional(),
   ALLOWED_ORIGINS: z.string().optional(),
   FRONTEND_URL: z.string().url().optional(),
   REDIS_URL: z.string().optional(),
-});
+}).refine(
+  (data) => Boolean(data.MASTER_KEK || data.MASTER_KEKS),
+  { message: 'Either MASTER_KEK or MASTER_KEKS must be configured', path: ['MASTER_KEK'] }
+);
 
 const envParsed = EnvSchema.safeParse(process.env);
 if (!envParsed.success) {
