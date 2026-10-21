@@ -36,6 +36,9 @@ export interface SecretAad {
 
 /** Build the canonical AAD for a secret version. */
 export function buildSecretAad(ctx: SecretAad): Buffer {
+  if (!ctx || !ctx.projectId || !ctx.environmentId || !ctx.secretId || !ctx.key || ctx.version === undefined) {
+    throw new Error('Incomplete SecretAad context provided to buildSecretAad');
+  }
   // Canonical form: pipe-delimited to avoid ambiguity collisions
   const s = `${ctx.projectId}|${ctx.environmentId}|${ctx.secretId}|${ctx.key}|${ctx.version}`;
   return Buffer.from(s, 'utf8');
@@ -48,19 +51,17 @@ export function generateDek(): Buffer {
 
 /**
  * Encrypt a plaintext value with AES-256-GCM + AAD.
- * AAD is optional for backwards compatibility during migration.
+ * aadCtx is strictly mandatory.
  */
-export function encryptValue(dek: Buffer, plaintext: string, aadCtx?: SecretAad): EncryptedBlob {
+export function encryptValue(dek: Buffer, plaintext: string, aadCtx: SecretAad): EncryptedBlob {
   if (dek.length !== KEY_BYTES) throw new Error(`DEK must be ${KEY_BYTES} bytes`);
+  if (!aadCtx) throw new Error('SecretAad context is mandatory for encryptValue');
 
   const nonce = crypto.randomBytes(NONCE_BYTES);
   const cipher = crypto.createCipheriv('aes-256-gcm', dek, nonce);
 
-  let aadBytes: Buffer | undefined;
-  if (aadCtx) {
-    aadBytes = buildSecretAad(aadCtx);
-    cipher.setAAD(aadBytes);
-  }
+  const aadBytes = buildSecretAad(aadCtx);
+  cipher.setAAD(aadBytes);
 
   const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
@@ -69,15 +70,39 @@ export function encryptValue(dek: Buffer, plaintext: string, aadCtx?: SecretAad)
     ciphertext: ct.toString('base64'),
     nonce: nonce.toString('base64'),
     authTag: tag.toString('base64'),
-    aad: aadBytes ? aadBytes.toString('base64') : undefined,
+    aad: aadBytes.toString('base64'),
   };
 }
 
 /**
- * Decrypt a blob. Requires the same AAD that was used at encrypt time.
- * Throws on tamper (wrong AAD, wrong DEK, corrupted ciphertext).
+ * Decrypt a blob. Requires the derived AAD that was used at encrypt time.
+ * Throws on tamper (wrong AAD, wrong DEK, corrupted ciphertext, corrupted tag).
+ * Fallback to stored blob.aad is strictly eliminated.
  */
-export function decryptValue(dek: Buffer, blob: EncryptedBlob, aadCtx?: SecretAad): string {
+export function decryptValue(dek: Buffer, blob: EncryptedBlob, aadCtx: SecretAad): string {
+  if (dek.length !== KEY_BYTES) throw new Error(`DEK must be ${KEY_BYTES} bytes`);
+  if (!aadCtx) throw new Error('SecretAad context is mandatory for decryptValue');
+
+  const nonce = Buffer.from(blob.nonce, 'base64');
+  const tag = Buffer.from(blob.authTag, 'base64');
+  const ct = Buffer.from(blob.ciphertext, 'base64');
+
+  const decipher = crypto.createDecipheriv('aes-256-gcm', dek, nonce);
+  decipher.setAuthTag(tag);
+  decipher.setAAD(buildSecretAad(aadCtx));
+
+  try {
+    return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
+  } catch {
+    throw new Error('Decryption failed — ciphertext may have been tampered or AAD mismatch');
+  }
+}
+
+/**
+ * Legacy decryption helper — ONLY for scripts/reencrypt-legacy.ts migration.
+ * Attempts decryption without AAD or with raw stored AAD bytes.
+ */
+export function decryptLegacyValue(dek: Buffer, blob: EncryptedBlob, rawAadBase64?: string | null): string {
   if (dek.length !== KEY_BYTES) throw new Error(`DEK must be ${KEY_BYTES} bytes`);
 
   const nonce = Buffer.from(blob.nonce, 'base64');
@@ -86,19 +111,9 @@ export function decryptValue(dek: Buffer, blob: EncryptedBlob, aadCtx?: SecretAa
 
   const decipher = crypto.createDecipheriv('aes-256-gcm', dek, nonce);
   decipher.setAuthTag(tag);
-
-  // Apply AAD: either the provided ctx, or the stored aad bytes (for migration path)
-  if (aadCtx) {
-    decipher.setAAD(buildSecretAad(aadCtx));
-  } else if (blob.aad) {
-    // Row has stored AAD — must verify it matches our expected context
-    decipher.setAAD(Buffer.from(blob.aad, 'base64'));
+  if (rawAadBase64) {
+    decipher.setAAD(Buffer.from(rawAadBase64, 'base64'));
   }
-  // else: legacy row with no AAD — decrypts without AAD (will be re-encrypted on next write)
 
-  try {
-    return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
-  } catch {
-    throw new Error('Decryption failed — ciphertext may have been tampered or AAD mismatch');
-  }
+  return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
 }
