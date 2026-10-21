@@ -370,7 +370,7 @@ describe('Milestone 1.2 — Cryptographic Correctness', { timeout: 30000 }, () =
       expect(pullRes.body.secrets['MAX_CONNECTIONS']).toBe('100');
 
       // Verify that the staging ciphertext CANNOT be decrypted with dev environment AAD
-      const { unwrapDek } = await import('../crypto/kek');
+      const { unwrapDek } = await import('../crypto/kek.js');
       const projectRow = await prisma.project.findUnique({ where: { id: project.id } });
       const dek = unwrapDek(projectRow!.wrappedDek!, project.id);
 

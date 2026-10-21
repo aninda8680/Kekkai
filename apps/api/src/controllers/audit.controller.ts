@@ -43,7 +43,16 @@ export const getAuditLogs = async (req: AuthRequest, res: Response) => {
   };
 
   if (user) {
-    where.user = { email: { contains: user, mode: 'insensitive' } };
+    const matchingUsers = await prisma.user.findMany({
+      where: { email: { contains: user, mode: 'insensitive' } },
+      select: { id: true, actorRef: true },
+    });
+    const ids = matchingUsers.map((u) => u.id);
+    const refs = matchingUsers.map((u) => u.actorRef);
+    where.OR = [
+      { userId: { in: ids } },
+      { actorRef: { in: refs } },
+    ];
   }
 
   if (since) {
@@ -53,7 +62,7 @@ export const getAuditLogs = async (req: AuthRequest, res: Response) => {
     }
   }
 
-  const [logs, total] = await Promise.all([
+  const [rawLogs, total] = await Promise.all([
     prisma.auditLog.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -69,11 +78,42 @@ export const getAuditLogs = async (req: AuthRequest, res: Response) => {
         environmentId: true,
         ipAddress: true,
         createdAt: true,
-        user: { select: { id: true, email: true, username: true } },
+        userId: true,
+        actorRef: true,
+        prevHash: true,
+        rowHash: true,
+        chainScope: true,
       },
     }),
     prisma.auditLog.count({ where }),
   ]);
+
+  // Enrich with user profile if user still exists (GDPR decoupling: deleted users return null)
+  const actorRefs = rawLogs.map((l) => l.actorRef).filter((r): r is string => Boolean(r));
+  const userIds = rawLogs.map((l) => l.userId).filter((id): id is string => Boolean(id));
+
+  const existingUsers = (actorRefs.length > 0 || userIds.length > 0)
+    ? await prisma.user.findMany({
+        where: {
+          OR: [
+            ...(userIds.length > 0 ? [{ id: { in: userIds } }] : []),
+            ...(actorRefs.length > 0 ? [{ actorRef: { in: actorRefs } }] : []),
+          ],
+        },
+        select: { id: true, email: true, username: true, actorRef: true },
+      })
+    : [];
+
+  const userById = new Map(existingUsers.map((u) => [u.id, u]));
+  const userByRef = new Map(existingUsers.map((u) => [u.actorRef, u]));
+
+  const logs = rawLogs.map((log) => {
+    const userMatch = (log.actorRef && userByRef.get(log.actorRef)) || (log.userId && userById.get(log.userId));
+    return {
+      ...log,
+      user: userMatch ? { id: userMatch.id, email: userMatch.email, username: userMatch.username } : null,
+    };
+  });
 
   return res.json({
     logs,

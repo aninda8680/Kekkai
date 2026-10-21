@@ -269,6 +269,21 @@ export const syncPull = async (req: AuthRequest, res: Response) => {
     orderBy: { key: 'asc' },
   });
 
+  // P0.2 / SEC-A02: Fail-closed audit write happens BEFORE decryption
+  try {
+    await writeAuditLogTransactional(req, {
+      action: 'SYNC_PULL',
+      resourceType: 'ENVIRONMENT',
+      resourceId: environmentId,
+      projectId,
+      environmentId,
+      metadata: { keyCount: secrets.length }, // count only — never keys/values
+    });
+  } catch (err: any) {
+    console.error('[sync] Audit write failed before decryption:', err?.message);
+    return res.status(500).json({ error: 'Audit failure — secrets not revealed' });
+  }
+
   const dek = await getOrCreateDek(projectId);
 
   const decrypted: Record<string, string> = {};
@@ -292,15 +307,6 @@ export const syncPull = async (req: AuthRequest, res: Response) => {
   // Calculate vault revision
   const totalVersions = secrets.reduce((acc, s) => acc + (s.versions[0]?.version ?? 0), 0);
   const revision = `${secrets.length}.${totalVersions}`;
-
-  await writeAuditLog(req, {
-    action: 'SYNC_PULL',
-    resourceType: 'ENVIRONMENT',
-    resourceId: environmentId,
-    projectId,
-    environmentId,
-    metadata: { keyCount: Object.keys(decrypted).length },  // count only — never the keys/values
-  });
 
   return res.json({ secrets: decrypted, revision });
 };

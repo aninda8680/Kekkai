@@ -403,10 +403,26 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
   });
   const nextVersion = (latest?.version ?? 0) + 1;
 
+  // P0.2 / SEC-A02: Fail-closed audit write happens BEFORE decryption
+  try {
+    await writeAuditLogTransactional(req, {
+      action: 'SECRET_ROLLED_BACK',
+      resourceType: 'SECRET',
+      resourceId: id,
+      resourceKey: secret.key,
+      projectId: resolvedProjectId,
+      environmentId: secret.environmentId,
+      metadata: { rolledBackToVersion: version, newVersion: nextVersion },
+    });
+  } catch (err: any) {
+    console.error('[secrets] Audit write failed before rollback decryption:', err?.message);
+    return res.status(500).json({ error: 'Audit failure — rollback aborted' });
+  }
+
   // P0.3: Re-encrypt with new AAD bound to the new version number
   // This ensures the rolled-back value gets fresh AAD context (not the old version's AAD)
   const dek = await getOrCreateDek(resolvedProjectId);
-  // First decrypt old version
+  // Decrypt old version using derived canonical AAD
   const oldAadCtx = {
     projectId: resolvedProjectId,
     environmentId: secret.environmentId,
@@ -425,33 +441,25 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
   const newAadCtx = { ...oldAadCtx, version: nextVersion };
   const reEncrypted = encryptValue(dek, plaintext, newAadCtx);
 
-  await prisma.secretVersion.create({
-    data: {
-      secretId: id,
-      version: nextVersion,
-      ciphertext: reEncrypted.ciphertext,
-      nonce: reEncrypted.nonce,
-      authTag: reEncrypted.authTag,
-      aad: reEncrypted.aad ?? null,
-      kekVersion: KEK_VERSION,
-      createdById: req.user!.id,
-    },
-  });
+  await prisma.$transaction(async (tx) => {
+    await tx.secretVersion.create({
+      data: {
+        secretId: id,
+        version: nextVersion,
+        ciphertext: reEncrypted.ciphertext,
+        nonce: reEncrypted.nonce,
+        authTag: reEncrypted.authTag,
+        aad: reEncrypted.aad ?? null,
+        kekVersion: KEK_VERSION,
+        createdById: req.user!.id,
+      },
+    });
 
-  await prisma.secret.update({
-    where: { id },
-    data: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
-  });
-
-  await writeAuditLog(req, {
-    action: 'SECRET_ROLLED_BACK',
-    resourceType: 'SECRET',
-    resourceId: id,
-    resourceKey: secret.key,
-    projectId: resolvedProjectId,
-    environmentId: secret.environmentId,
-    metadata: { rolledBackToVersion: version, newVersion: nextVersion },
-  });
+    await tx.secret.update({
+      where: { id },
+      data: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
+    });
+  }, { maxWait: 10000, timeout: 30000 });
 
   return res.json({ key: secret.key, newVersion: nextVersion, rolledBackTo: version });
 };
