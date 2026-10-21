@@ -81,26 +81,3 @@ export const getAuditLogs = async (req: AuthRequest, res: Response) => {
   });
 };
 
-export const deleteAuditLogs = async (req: AuthRequest, res: Response) => {
-  const userId = req.user!.id;
-  const projectId = (req.query.projectId as string) || (req.body?.projectId as string);
-
-  if (projectId) {
-    const membership = await getProjectMembership(userId, projectId);
-    if (!membership.isMember) {
-      return res.status(403).json({ error: 'Access denied: not a member of this project' });
-    }
-    const result = await prisma.auditLog.deleteMany({
-      where: { projectId },
-    });
-    return res.json({ message: 'Project audit logs deleted successfully', count: result.count });
-  }
-
-  // Delete all audit logs belonging to this user
-  const result = await prisma.auditLog.deleteMany({
-    where: { userId },
-  });
-
-  return res.json({ message: 'Audit logs cleared successfully', count: result.count });
-};
-
