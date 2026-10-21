@@ -11,11 +11,12 @@
  *
  * AUDIT LOGGED: every key accessed or mutated — never the values.
  */
+import crypto from 'node:crypto';
 import { Response } from 'express';
 import { z } from 'zod';
 import prisma from '../db/prisma';
 import { AuthRequest } from '../middleware/auth';
-import { writeAuditLog } from '../middleware/audit';
+import { writeAuditLog, writeAuditLogTransactional } from '../middleware/audit';
 import {
   getProjectMembership,
   getProjectIdFromEnvironment,
@@ -81,108 +82,148 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
   const results: { key: string; version: number; status: string }[] = [];
   const incomingKeySet = new Set(secrets.map((s) => s.key));
 
-  for (const { key, value } of secrets) {
-    const existingSecret = existingMap.get(key);
+  await prisma.$transaction(async (tx) => {
+    for (const { key, value } of secrets) {
+      const existingSecret = existingMap.get(key);
 
-    if (!existingSecret) {
-      // New secret
-      const created = await prisma.secret.create({
-        data: { environmentId, key, createdById: req.user!.id, updatedById: req.user!.id },
-      });
-      const encrypted = encryptValue(dek, value, {
-        projectId, environmentId, secretId: created.id, key, version: 1
-      });
-      await prisma.secretVersion.create({
-        data: {
-          secretId: created.id, version: 1,
-          ciphertext: encrypted.ciphertext, nonce: encrypted.nonce, authTag: encrypted.authTag,
-          aad: encrypted.aad,
-          kekVersion: KEK_VERSION, createdById: req.user!.id,
-        },
-      });
-      diff.push({ key, status: 'added' });
-      results.push({ key, version: 1, status: 'added' });
-    } else {
-      // If previously soft-deleted, revive it
-      const wasDeleted = existingSecret.deletedAt !== null;
-      if (wasDeleted) {
-        await prisma.secret.update({
-          where: { id: existingSecret.id },
-          data: { deletedAt: null, updatedAt: new Date(), updatedById: req.user!.id },
+      if (!existingSecret) {
+        // New secret — generate UUID before encryption so secretId is bound in AAD
+        const secretId = crypto.randomUUID();
+        const encrypted = encryptValue(dek, value, {
+          projectId,
+          environmentId,
+          secretId,
+          key,
+          version: 1,
         });
-      }
 
-      // Check if value actually changed by comparing decrypted value
-      const latestVersion = existingSecret.versions[0];
-      if (latestVersion && !wasDeleted) {
-        try {
-          const currentValue = decryptValue(dek, {
-            ciphertext: latestVersion.ciphertext,
-            nonce: latestVersion.nonce,
-            authTag: latestVersion.authTag,
+        await tx.secret.create({
+          data: {
+            id: secretId,
+            environmentId,
+            key,
+            createdById: req.user!.id,
+            updatedById: req.user!.id,
+          },
+        });
+        await tx.secretVersion.create({
+          data: {
+            secretId,
+            version: 1,
+            ciphertext: encrypted.ciphertext,
+            nonce: encrypted.nonce,
+            authTag: encrypted.authTag,
+            aad: encrypted.aad,
+            kekVersion: KEK_VERSION,
+            createdById: req.user!.id,
+          },
+        });
+        diff.push({ key, status: 'added' });
+        results.push({ key, version: 1, status: 'added' });
+      } else {
+        // If previously soft-deleted, revive it
+        const wasDeleted = existingSecret.deletedAt !== null;
+        if (wasDeleted) {
+          await tx.secret.update({
+            where: { id: existingSecret.id },
+            data: { deletedAt: null, updatedAt: new Date(), updatedById: req.user!.id },
           });
-          if (currentValue === value) {
-            diff.push({ key, status: 'unchanged' });
-            continue; // Skip — no change
+        }
+
+        // Check if value actually changed by comparing decrypted value with derived AAD
+        const latestVersion = existingSecret.versions[0];
+        if (latestVersion && !wasDeleted) {
+          try {
+            const currentValue = decryptValue(
+              dek,
+              {
+                ciphertext: latestVersion.ciphertext,
+                nonce: latestVersion.nonce,
+                authTag: latestVersion.authTag,
+              },
+              {
+                projectId,
+                environmentId,
+                secretId: existingSecret.id,
+                key: existingSecret.key,
+                version: latestVersion.version,
+              }
+            );
+            if (currentValue === value) {
+              diff.push({ key, status: 'unchanged' });
+              continue; // Skip — no change
+            }
+          } catch {
+            // If decryption fails, treat as changed
           }
-        } catch {
-          // If decryption fails, treat as changed
+        }
+
+        // Value changed or revived — create new version
+        const nextVersion = (latestVersion?.version ?? 0) + 1;
+        const encrypted = encryptValue(dek, value, {
+          projectId,
+          environmentId,
+          secretId: existingSecret.id,
+          key,
+          version: nextVersion,
+        });
+        await tx.secretVersion.create({
+          data: {
+            secretId: existingSecret.id,
+            version: nextVersion,
+            ciphertext: encrypted.ciphertext,
+            nonce: encrypted.nonce,
+            authTag: encrypted.authTag,
+            aad: encrypted.aad,
+            kekVersion: KEK_VERSION,
+            createdById: req.user!.id,
+          },
+        });
+        await tx.secret.update({
+          where: { id: existingSecret.id },
+          data: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
+        });
+        diff.push({ key, status: wasDeleted ? 'added' : 'changed' });
+        results.push({ key, version: nextVersion, status: wasDeleted ? 'added' : 'changed' });
+      }
+    }
+
+    // Handle prune: delete active keys that no longer exist in the pushed payload
+    if (prune) {
+      for (const secret of existing) {
+        if (secret.deletedAt === null && !incomingKeySet.has(secret.key)) {
+          await tx.secret.update({
+            where: { id: secret.id },
+            data: { deletedAt: new Date(), updatedById: req.user!.id },
+          });
+          diff.push({ key: secret.key, status: 'removed' });
+          results.push({ key: secret.key, version: secret.versions[0]?.version ?? 1, status: 'pruned' });
         }
       }
+    }
 
-      // Value changed or revived — create new version
-      const nextVersion = (latestVersion?.version ?? 0) + 1;
-      const encrypted = encryptValue(dek, value, {
-        projectId, environmentId, secretId: existingSecret.id, key, version: nextVersion
-      });
-      await prisma.secretVersion.create({
-        data: {
-          secretId: existingSecret.id, version: nextVersion,
-          ciphertext: encrypted.ciphertext, nonce: encrypted.nonce, authTag: encrypted.authTag,
-          aad: encrypted.aad,
-          kekVersion: KEK_VERSION, createdById: req.user!.id,
+    const changed = diff.filter((d) => d.status !== 'unchanged');
+    if (changed.length > 0) {
+      await writeAuditLogTransactional(
+        req,
+        {
+          action: 'SYNC_PUSH',
+          resourceType: 'ENVIRONMENT',
+          resourceId: environmentId,
+          projectId,
+          environmentId,
+          metadata: {
+            added: diff.filter((d) => d.status === 'added').length,
+            changed: diff.filter((d) => d.status === 'changed').length,
+            removed: diff.filter((d) => d.status === 'removed').length,
+            unchanged: diff.filter((d) => d.status === 'unchanged').length,
+            keys: changed.map((d) => d.key), // key names only — never values
+          },
         },
-      });
-      await prisma.secret.update({
-        where: { id: existingSecret.id },
-        data: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
-      });
-      diff.push({ key, status: wasDeleted ? 'added' : 'changed' });
-      results.push({ key, version: nextVersion, status: wasDeleted ? 'added' : 'changed' });
+        tx
+      );
     }
-  }
-
-  // Handle prune: delete active keys that no longer exist in the pushed payload
-  if (prune) {
-    for (const secret of existing) {
-      if (secret.deletedAt === null && !incomingKeySet.has(secret.key)) {
-        await prisma.secret.update({
-          where: { id: secret.id },
-          data: { deletedAt: new Date(), updatedById: req.user!.id },
-        });
-        diff.push({ key: secret.key, status: 'removed' });
-        results.push({ key: secret.key, version: secret.versions[0]?.version ?? 1, status: 'pruned' });
-      }
-    }
-  }
-
-  const changed = diff.filter((d) => d.status !== 'unchanged');
-  if (changed.length > 0) {
-    await writeAuditLog(req, {
-      action: 'SYNC_PUSH',
-      resourceType: 'ENVIRONMENT',
-      resourceId: environmentId,
-      projectId,
-      environmentId,
-      metadata: {
-        added: diff.filter((d) => d.status === 'added').length,
-        changed: diff.filter((d) => d.status === 'changed').length,
-        removed: diff.filter((d) => d.status === 'removed').length,
-        unchanged: diff.filter((d) => d.status === 'unchanged').length,
-        keys: changed.map((d) => d.key),   // key names only — never values
-      },
-    });
-  }
+  });
 
   // Calculate new revision
   const currentActive = await prisma.secret.findMany({

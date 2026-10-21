@@ -30,8 +30,9 @@ function getIp(req: AuthRequest): string {
   );
 }
 
-async function getLastHash(projectId?: string): Promise<string> {
-  const last = await prisma.auditLog.findFirst({
+async function getLastHash(projectId?: string, tx?: any): Promise<string> {
+  const client = tx ?? prisma;
+  const last = await client.auditLog.findFirst({
     where: projectId ? { projectId } : {},
     orderBy: { createdAt: 'desc' },
     select: { rowHash: true },
@@ -46,13 +47,14 @@ function computeRowHash(prevHash: string, action: string, resourceKey: string | 
     .digest('hex');
 }
 
-async function createAuditRow(req: AuthRequest, payload: AuditPayload): Promise<void> {
+async function createAuditRow(req: AuthRequest, payload: AuditPayload, tx?: any): Promise<void> {
   if (!req.user?.id) return; // no user context — skip silently
+  const client = tx ?? prisma;
   const now = new Date().toISOString();
-  const prevHash = await getLastHash(payload.projectId);
+  const prevHash = await getLastHash(payload.projectId, client);
   const rowHash = computeRowHash(prevHash, payload.action, payload.resourceKey ?? null, now);
 
-  await prisma.auditLog.create({
+  await client.auditLog.create({
     data: {
       userId: req.user.id,
       action: payload.action,
@@ -88,8 +90,8 @@ export function writeAuditLog(req: AuthRequest, payload: AuditPayload): void {
  *   catch { return res.status(500).json({ error: 'Audit failed — value not returned' }); }
  *   // only decrypt AFTER audit succeeds
  */
-export async function writeAuditLogTransactional(req: AuthRequest, payload: AuditPayload): Promise<void> {
-  await createAuditRow(req, payload);
+export async function writeAuditLogTransactional(req: AuthRequest, payload: AuditPayload, tx?: any): Promise<void> {
+  await createAuditRow(req, payload, tx);
 }
 
 /** Express middleware — attaches audit helper to req for use in controllers. */
