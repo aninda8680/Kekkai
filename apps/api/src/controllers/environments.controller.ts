@@ -1,12 +1,13 @@
 /**
  * Environments controller.
  */
+import crypto from 'node:crypto';
 import { Response } from 'express';
 import { z } from 'zod';
 import prisma from '../db/prisma';
 import { AuthRequest } from '../middleware/auth';
 import { getProjectMembership, ROLES_THAT_CAN_WRITE, canAccessEnvironmentSecrets } from '../middleware/rbac';
-import { writeAuditLog } from '../middleware/audit';
+import { writeAuditLog, writeAuditLogTransactional } from '../middleware/audit';
 import { unwrapDek, wrapDek, KEK_VERSION } from '../crypto/kek';
 import { generateDek, encryptValue, decryptValue } from '../crypto/envelope';
 
@@ -161,68 +162,123 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
     sourceSecrets = sourceSecrets.filter((s) => keySet.has(s.key));
   }
 
-  const targetProject = await prisma.environment.findUnique({
-    where: { id: targetEnvId },
-    select: { projectId: true },
-  });
-  if (!targetProject) return res.status(404).json({ error: 'Target environment not found' });
-
-  // If onlyMissing, find existing target secrets to skip
+  // Load existing target secrets to inspect versions and handle onlyMissing / revival
   const existingTargetSecrets = await prisma.secret.findMany({
-    where: { environmentId: targetEnvId, deletedAt: null },
-    select: { key: true },
+    where: { environmentId: targetEnvId },
+    include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
   });
-  const existingTargetKeys = new Set(existingTargetSecrets.map((s) => s.key));
-
-  // Get or create DEK for target project
-  let targetDek = dek; // same project: same DEK
-  if (targetProject.projectId !== projectId) {
-    const tp = await prisma.project.findUnique({ where: { id: targetProject.projectId } });
-    if (tp?.wrappedDek) {
-      targetDek = unwrapDek(tp.wrappedDek, targetProject.projectId);
-    } else {
-      targetDek = generateDek();
-      await prisma.project.update({
-        where: { id: targetProject.projectId },
-        data: { wrappedDek: wrapDek(targetDek, targetProject.projectId), kekVersion: KEK_VERSION },
-      });
-    }
-  }
+  const existingTargetMap = new Map(existingTargetSecrets.map((s) => [s.key, s]));
 
   let cloned = 0;
-  for (const secret of sourceSecrets) {
-    if (onlyMissing && existingTargetKeys.has(secret.key)) {
-      continue;
+
+  await prisma.$transaction(async (tx) => {
+    for (const secret of sourceSecrets) {
+      const existingTarget = existingTargetMap.get(secret.key);
+      if (onlyMissing && existingTarget && existingTarget.deletedAt === null) {
+        continue;
+      }
+
+      const v = secret.versions[0];
+      if (!v) continue;
+
+      const sourceAad = {
+        projectId,
+        environmentId: envId,
+        secretId: secret.id,
+        key: secret.key,
+        version: v.version,
+      };
+      const plaintext = decryptValue(
+        dek,
+        {
+          ciphertext: v.ciphertext,
+          nonce: v.nonce,
+          authTag: v.authTag,
+        },
+        sourceAad
+      );
+
+      let targetSecretId: string;
+      let nextVersion = 1;
+
+      if (!existingTarget) {
+        targetSecretId = crypto.randomUUID();
+        const targetAad = {
+          projectId,
+          environmentId: targetEnvId,
+          secretId: targetSecretId,
+          key: secret.key,
+          version: 1,
+        };
+        const encrypted = encryptValue(dek, plaintext, targetAad);
+
+        await tx.secret.create({
+          data: {
+            id: targetSecretId,
+            environmentId: targetEnvId,
+            key: secret.key,
+            createdById: req.user!.id,
+            updatedById: req.user!.id,
+          },
+        });
+        await tx.secretVersion.create({
+          data: {
+            secretId: targetSecretId,
+            version: 1,
+            ciphertext: encrypted.ciphertext,
+            nonce: encrypted.nonce,
+            authTag: encrypted.authTag,
+            aad: encrypted.aad,
+            kekVersion: KEK_VERSION,
+            createdById: req.user!.id,
+          },
+        });
+      } else {
+        targetSecretId = existingTarget.id;
+        const lastV = existingTarget.versions?.[0];
+        nextVersion = (lastV?.version ?? 0) + 1;
+
+        const targetAad = {
+          projectId,
+          environmentId: targetEnvId,
+          secretId: targetSecretId,
+          key: secret.key,
+          version: nextVersion,
+        };
+        const encrypted = encryptValue(dek, plaintext, targetAad);
+
+        await tx.secretVersion.create({
+          data: {
+            secretId: targetSecretId,
+            version: nextVersion,
+            ciphertext: encrypted.ciphertext,
+            nonce: encrypted.nonce,
+            authTag: encrypted.authTag,
+            aad: encrypted.aad,
+            kekVersion: KEK_VERSION,
+            createdById: req.user!.id,
+          },
+        });
+        await tx.secret.update({
+          where: { id: targetSecretId },
+          data: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
+        });
+      }
+      cloned++;
     }
 
-    const v = secret.versions[0];
-    if (!v) continue;
-    const plaintext = decryptValue(dek, { ciphertext: v.ciphertext, nonce: v.nonce, authTag: v.authTag });
-    const encrypted = encryptValue(targetDek, plaintext);
-
-    const newSecret = await prisma.secret.upsert({
-      where: { environmentId_key: { environmentId: targetEnvId, key: secret.key } },
-      update: { updatedAt: new Date(), updatedById: req.user!.id, deletedAt: null },
-      create: { environmentId: targetEnvId, key: secret.key, createdById: req.user!.id, updatedById: req.user!.id, deletedAt: null },
-    });
-
-    const lastV = await prisma.secretVersion.findFirst({ where: { secretId: newSecret.id }, orderBy: { version: 'desc' } });
-    await prisma.secretVersion.create({
-      data: {
-        secretId: newSecret.id, version: (lastV?.version ?? 0) + 1,
-        ciphertext: encrypted.ciphertext, nonce: encrypted.nonce, authTag: encrypted.authTag,
-        kekVersion: KEK_VERSION, createdById: req.user!.id,
+    await writeAuditLogTransactional(
+      req,
+      {
+        action: 'ENVIRONMENT_CLONED',
+        resourceType: 'ENVIRONMENT',
+        resourceId: envId,
+        projectId,
+        environmentId: targetEnvId,
+        metadata: { targetEnvId, clonedCount: cloned },
       },
-    });
-    cloned++;
-  }
-
-  await writeAuditLog(req, {
-    action: 'ENVIRONMENT_CLONED',
-    resourceType: 'ENVIRONMENT',
-    resourceId: envId,
-    projectId,
-    metadata: { targetEnvId, clonedCount: cloned },
+      tx
+    );
   });
 
   return res.json({ cloned, targetEnvId });
