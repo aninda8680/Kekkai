@@ -228,12 +228,35 @@ describe('P0.4 — RBAC VIEWER cannot access values', () => {
       .post('/api/sync/pull')
       .set('Authorization', `Bearer ${viewerCliToken}`)
       .send({ environmentId: devEnv.id });
-    // VIEWER role: getProjectMembership passes, but canAccessProtectedEnvironment or
-    // ROLES_THAT_CAN_WRITE check should block push; pull RBAC check: VIEWER is in ROLES_THAT_CAN_READ
-    // so pull is allowed — this is by design (VIEWER can pull for read-only deploys)
-    // The key invariant: VIEWER cannot reveal individual secrets
-    // (enforced by requireCliToken + RBAC at route layer)
-    expect([200, 403]).toContain(res.status);
+    expect(res.status).toBe(403);
+  });
+
+  test('VIEWER cannot reveal secret (/reveal) — values blocked', async () => {
+    const secret = await prisma.secret.create({
+      data: {
+        environmentId: devEnv.id,
+        key: 'VIEWER_REVEAL_TEST',
+        createdById: owner.id,
+        updatedById: owner.id,
+      },
+    });
+    await prisma.secretVersion.create({
+      data: {
+        secretId: secret.id,
+        version: 1,
+        ciphertext: 'mock-cipher',
+        nonce: 'mock-nonce',
+        authTag: 'mock-tag',
+        aad: 'mock-aad',
+        kekVersion: 'v1',
+        createdById: owner.id,
+      },
+    });
+
+    const res = await request(app)
+      .get(`/api/projects/${project.id}/environments/${devEnv.id}/secrets/${secret.id}/reveal`)
+      .set('Authorization', `Bearer ${viewerCliToken}`);
+    expect(res.status).toBe(403);
   });
 
   test('VIEWER cannot push secrets', async () => {
