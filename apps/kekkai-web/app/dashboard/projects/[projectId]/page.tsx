@@ -1,6 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { getProject, getEnvironments } from "../../../actions";
+import { getProject, getEnvironments, getProjectInvites } from "../../../actions";
+import { CopyCliButton } from "@/components/CopyCliButton";
+import { QuickSetupGuide } from "@/components/QuickSetupGuide";
 
 export default async function ProjectOverviewPage({
   params,
@@ -10,6 +12,7 @@ export default async function ProjectOverviewPage({
   const resolvedParams = await params;
   const project = await getProject(resolvedParams.projectId);
   const environments = await getEnvironments(resolvedParams.projectId);
+  const invites = await getProjectInvites(resolvedParams.projectId).catch(() => []);
   
   if (!project) {
     return (
@@ -19,7 +22,7 @@ export default async function ProjectOverviewPage({
           <p className="text-sm font-mono text-text-secondary mb-6">The requested vault does not exist or has been deleted.</p>
           <Link 
             href="/dashboard" 
-            className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-4 py-2 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white transition-all inline-block"
+            className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-4 py-2 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white transition-all inline-block pixel-corners"
           >
             &larr; Back to Dashboard
           </Link>
@@ -39,143 +42,43 @@ export default async function ProjectOverviewPage({
   const isNewProject = totalSecrets === 0;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 md:space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 md:pb-4 border-b border-border-primary">
-        <div className="flex items-center gap-3">
-          <Link 
-            href="/dashboard" 
-            className="w-8 h-8 border-brutal bg-bg-surface hover:bg-bg-secondary flex items-center justify-center transition-colors pixel-corners text-text-primary"
-            title="Back to dashboard"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-            </svg>
-          </Link>
-          <div>
-            <div className="flex items-center gap-2 mb-0.5">
-              <span className="font-mono text-[10px] font-bold text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase">
-                VAULT // PROJECT
-              </span>
-            </div>
-            <h1 className="text-xl md:text-2xl font-display font-extrabold uppercase tracking-tight text-text-primary">
-              {project.name}
-            </h1>
-            <p className="text-text-secondary font-mono text-[11px] mt-0.5">slug: {project.slug}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href={`/dashboard/projects/${project.id}/settings/members`}
-            className="font-mono text-xs font-bold uppercase px-3.5 py-2 border-brutal bg-bg-surface hover:bg-bg-secondary text-text-primary shadow-brutal transition-all pixel-corners flex items-center gap-2"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
-            Members & Invites
-          </Link>
-          <Link
-            href={`/dashboard/projects/${project.id}/settings/tokens`}
-            className="font-mono text-xs font-bold uppercase px-3.5 py-2 border-brutal bg-bg-surface hover:bg-bg-secondary text-text-primary shadow-brutal transition-all pixel-corners flex items-center gap-2"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-            Service Tokens
-          </Link>
-        </div>
-      </div>
-
+    <div className="space-y-6">
       {isNewProject ? (
-        <OnboardingWizard projectName={project.name} />
+        <QuickSetupGuide
+          project={project}
+          environments={environments || []}
+          invites={invites || []}
+        />
       ) : (
-        <ProjectDashboard project={project} environments={environments} />
+        <div className="space-y-6">
+          <ProjectDashboard project={project} environments={environments} />
+          
+          {/* Quick Setup Reference collapsible/viewable anytime */}
+          <details className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden group">
+            <summary className="p-4 bg-bg-secondary/40 border-b border-border-primary flex items-center justify-between cursor-pointer select-none">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2 h-2 rounded-full bg-brand-primary" />
+                <span className="font-mono text-xs font-bold uppercase tracking-wider text-text-primary">
+                  CLI Quick Setup &amp; Repository Connect Commands
+                </span>
+                <span className="text-[10px] font-mono text-text-muted bg-bg-primary px-1.5 py-0.5 border border-border-primary">
+                  reference
+                </span>
+              </div>
+              <span className="font-mono text-xs text-text-muted group-open:rotate-180 transition-transform">
+                &#9660;
+              </span>
+            </summary>
+            <div className="p-2 sm:p-4">
+              <QuickSetupGuide
+                project={project}
+                environments={environments || []}
+                invites={invites || []}
+              />
+            </div>
+          </details>
+        </div>
       )}
-    </div>
-  );
-}
-
-function OnboardingWizard({ projectName }: { projectName: string }) {
-  return (
-    <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-      {/* 3-dot window bar */}
-      <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-        <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-        <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-        <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-        <span className="text-[11px] font-mono text-text-muted ml-2">cli // setup-guide</span>
-      </div>
-
-      <div className="p-4 md:p-6 border-b border-border-primary bg-brand-soft/20">
-        <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase mb-2">
-          <span className="w-1.5 h-1.5 bg-brand-primary"></span>
-          READY FOR CLI SYNC
-        </div>
-        <h2 className="text-lg md:text-xl font-display font-extrabold uppercase text-text-primary mb-1">
-          Project Created Successfully
-        </h2>
-        <p className="text-text-secondary text-xs sm:text-sm font-sans max-w-2xl leading-relaxed">
-          Follow these steps to connect your local development environment. CLOAK-ENV is CLI-first: values never render in the browser.
-        </p>
-      </div>
-      
-      <div className="p-4 md:p-6 space-y-4">
-        <Step 
-          number={1} 
-          title="Install CLI" 
-          command="npm install -g cloak-env" 
-          desc="Global installation for development and CI runners."
-        />
-        <Step 
-          number={2} 
-          title="Authenticate" 
-          command="cloak-env auth login" 
-          desc="Opens a browser window for secure device authorization."
-        />
-        <Step 
-          number={3} 
-          title="Initialize Project" 
-          command="cloak-env init" 
-          desc={`Select "${projectName}" when prompted.`}
-        />
-        <Step 
-          number={4} 
-          title="Push Secrets" 
-          command="cloak-env push" 
-          desc="Encrypts and syncs your local .env file directly into the cloud vault."
-        />
-        <Step 
-          number={5} 
-          title="Run Application" 
-          command="cloak-env run npm run dev" 
-          desc="Injects decrypted secrets into process memory without touching disk."
-        />
-      </div>
-    </div>
-  );
-}
-
-function Step({ number, title, command, desc }: { number: number; title: string; command: string; desc?: string }) {
-  return (
-    <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 pb-4 border-b border-border-primary/50 last:border-0 last:pb-0">
-      <div className="w-7 h-7 shrink-0 bg-brand-soft text-brand-dark flex items-center justify-center font-mono font-bold border border-brand-primary/30 pixel-corners text-xs">
-        {number}
-      </div>
-      <div className="flex-1 min-w-0">
-        <h3 className="text-xs md:text-sm font-bold uppercase font-display tracking-tight text-text-primary mb-0.5">{title}</h3>
-        {desc && <p className="text-[11px] text-text-secondary mb-1.5 font-sans leading-tight">{desc}</p>}
-        <div className="flex items-center justify-between bg-bg-primary border border-border-primary px-3 py-2 pixel-corners">
-          <code className="font-mono text-xs text-text-primary select-all truncate">{command}</code>
-          <span className="text-[9px] font-mono text-brand-dark bg-brand-soft px-1.5 py-0.5 border border-brand-primary/20 uppercase shrink-0 ml-2">
-            terminal
-          </span>
-        </div>
-      </div>
     </div>
   );
 }
@@ -189,9 +92,12 @@ function ProjectDashboard({ project, environments }: { project: any; environment
           <h2 className="text-base md:text-lg font-display font-extrabold uppercase tracking-tight text-text-primary">
             Environments
           </h2>
-          <span className="font-mono text-xs text-text-secondary">
-            {environments?.length || 0} active
-          </span>
+          <Link
+            href={`/dashboard/projects/${project.id}/environments`}
+            className="font-mono text-xs text-brand-dark hover:underline flex items-center gap-1 font-bold"
+          >
+            Manage ({environments?.length || 0}) &rarr;
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -203,9 +109,12 @@ function ProjectDashboard({ project, environments }: { project: any; environment
               className="border-brutal bg-bg-surface p-4 hover:bg-bg-secondary/40 shadow-brutal transition-all pixel-corners group block"
             >
               <div className="flex items-center justify-between mb-3">
-                <h3 className="font-mono font-bold capitalize text-text-primary text-sm group-hover:text-brand-primary transition-colors">
-                  {env.name}
-                </h3>
+                <div className="flex items-center gap-1.5">
+                  <span className={`w-2 h-2 rounded-full ${env.protected ? 'bg-accent-orange' : 'bg-brand-primary'}`} />
+                  <h3 className="font-mono font-bold capitalize text-text-primary text-sm group-hover:text-brand-primary transition-colors">
+                    {env.name}
+                  </h3>
+                </div>
                 <span className="text-[11px] font-mono font-bold bg-brand-soft text-brand-dark px-2 py-0.5 border border-brand-primary/20 uppercase">
                   {env.secretCount || 0} secrets
                 </span>
@@ -231,6 +140,12 @@ function ProjectDashboard({ project, environments }: { project: any; environment
             <span className="font-mono font-bold text-text-primary">{new Date(project.createdAt).toLocaleDateString()}</span>
           </div>
           <div className="flex justify-between items-center">
+            <span className="text-text-secondary font-mono uppercase">Vault Slug</span>
+            <span className="font-mono text-[11px] text-text-primary font-bold bg-bg-secondary px-2 py-0.5 border border-border-primary">
+              {project.slug}
+            </span>
+          </div>
+          <div className="flex justify-between items-center">
             <span className="text-text-secondary font-mono uppercase">Vault ID</span>
             <span className="font-mono text-[11px] text-text-primary truncate max-w-[130px] bg-bg-secondary px-2 py-0.5 border border-border-primary" title={project.id}>
               {project.id}
@@ -240,14 +155,32 @@ function ProjectDashboard({ project, environments }: { project: any; environment
           <hr className="border-border-primary" />
 
           <div>
-            <h3 className="font-mono font-bold text-[11px] uppercase mb-1.5 text-text-primary">CLI Access</h3>
+            <h3 className="font-mono font-bold text-[11px] uppercase mb-1.5 text-text-primary">Quick CLI Sync</h3>
             <div className="space-y-1.5">
-              <code className="block bg-bg-primary border border-border-primary p-1.5 text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
-                cloak-env env list
-              </code>
-              <code className="block bg-bg-primary border border-border-primary p-1.5 text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
-                cloak-env status
-              </code>
+              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
+                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary" title={`cloak-env link ${project.slug}`}>
+                  cloak-env link {project.slug}
+                </code>
+                <CopyCliButton command={`cloak-env link ${project.slug}`} label="Copy" variant="compact" />
+              </div>
+              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
+                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
+                  cloak-env pull
+                </code>
+                <CopyCliButton command="cloak-env pull" label="Copy" variant="compact" />
+              </div>
+              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
+                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
+                  cloak-env push
+                </code>
+                <CopyCliButton command="cloak-env push" label="Copy" variant="compact" />
+              </div>
+              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
+                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
+                  cloak-env status
+                </code>
+                <CopyCliButton command="cloak-env status" label="Copy" variant="compact" />
+              </div>
             </div>
           </div>
         </div>

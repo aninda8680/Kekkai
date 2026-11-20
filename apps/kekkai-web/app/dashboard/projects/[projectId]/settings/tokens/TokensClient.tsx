@@ -4,8 +4,8 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createServiceToken, revokeServiceToken } from '@/app/actions';
 import { TypedConfirmationModal } from '@/components/TypedConfirmationModal';
+import { CopyCliButton } from '@/components/CopyCliButton';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function TokensClient({ projectId, initialTokens, environments }: { 
   projectId: string; 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,8 +80,9 @@ export function TokensClient({ projectId, initialTokens, environments }: {
                 <p>Copy this token now. For security reasons, <strong>it will never be displayed again</strong>.</p>
               </div>
 
-              <div className="bg-bg-primary border border-border-primary p-3 font-mono text-xs text-text-primary break-all mb-6 select-all pixel-corners">
-                {newToken.token}
+              <div className="bg-bg-primary border border-border-primary p-3 font-mono text-xs text-text-primary mb-6 select-all pixel-corners flex items-center justify-between gap-3">
+                <span className="break-all">{newToken.token}</span>
+                <CopyCliButton command={newToken.token} label="Copy Token" variant="compact" />
               </div>
 
               <div className="flex justify-end">

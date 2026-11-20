@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Outfit } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
 
@@ -13,14 +13,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const outfit = Outfit({
-  variable: "--font-outfit",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "CLOAK-ENV | Developer Secret Vault",
-  description: "A CLI-first secret management platform. Encrypt locally, sync via cloud, and inject securely at runtime. Designed for professional developer workflows.",
+  title: "kekkai | Self-hosted secret vault",
+  description: "An encrypted secret vault that keeps values out of .env files and off disk.",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -32,7 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${isDark ? 'dark' : ''} ${geistSans.variable} ${geistMono.variable} ${outfit.variable} h-full antialiased`}
+      className={`${isDark ? 'dark' : ''} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         <script

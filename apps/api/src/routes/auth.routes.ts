@@ -11,6 +11,7 @@ import {
   deviceCodeInitiate,
   deviceCodePoll,
   deviceCodeApprove,
+  verifyPasswordHandler,
 } from '../controllers/auth.controller';
 import { requireAuth } from '../middleware/auth';
 import { authLimiter, deviceApproveLimiter } from '../middleware/rateLimiter';
@@ -24,6 +25,7 @@ router.post('/logout', authLimiter, logout);
 router.get('/me', authLimiter, requireAuth, getMe);
 router.patch('/profile', authLimiter, requireAuth, updateProfile);
 router.post('/change-password', authLimiter, requireAuth, changePassword);
+router.post('/verify-password', authLimiter, requireAuth, verifyPasswordHandler);
 router.get('/verify-email', authLimiter, verifyEmail);
 
 // Device-code flow

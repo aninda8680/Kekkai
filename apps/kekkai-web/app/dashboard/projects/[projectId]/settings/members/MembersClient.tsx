@@ -10,6 +10,7 @@ import {
   removeProjectMember,
 } from '@/app/actions';
 import { TypedConfirmationModal } from '@/components/TypedConfirmationModal';
+import { copyToClipboard } from '@/components/copy-utils';
 
 interface Member {
   id: string;
@@ -280,10 +281,12 @@ export function MembersClient({
                     />
                     <button
                       type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(generatedLink.url);
-                        setCopiedLink(true);
-                        setTimeout(() => setCopiedLink(false), 2000);
+                      onClick={async () => {
+                        const success = await copyToClipboard(generatedLink.url);
+                        if (success) {
+                          setCopiedLink(true);
+                          setTimeout(() => setCopiedLink(false), 2000);
+                        }
                       }}
                       className="font-mono text-xs font-bold uppercase bg-brand-primary hover:bg-brand-bright text-white px-3.5 py-2 border-brutal shadow-xs pixel-corners cursor-pointer shrink-0"
                     >

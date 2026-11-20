@@ -32,7 +32,7 @@ export interface TokenPayload {
   deviceId?: string;
 }
 
-// ─── Access Tokens (JWT, 15 min) ────────────────────────────────────────────
+// ─── Access Tokens (JWT: 15 min for web, persistent for cli) ───────────────────
 
 export const generateAccessToken = (
   userId: string,
@@ -48,12 +48,19 @@ export const generateAccessToken = (
     ...(context?.deviceId && { deviceId: context.deviceId }),
   };
 
-  return jwt.sign(payload, getJwtSecret(), {
+  const options: jwt.SignOptions = {
     algorithm: 'HS256',
     issuer: JWT_ISSUER,
     audience: JWT_AUDIENCE,
-    expiresIn: '15m',
-  });
+  };
+
+  // Web access tokens expire in 15 minutes with cookie refresh.
+  // CLI device tokens persist indefinitely on device (like GitHub CLI) until revoked by the user.
+  if (tokenType !== 'cli') {
+    options.expiresIn = '15m';
+  }
+
+  return jwt.sign(payload, getJwtSecret(), options);
 };
 
 export const verifyAccessToken = (token: string): TokenPayload => {

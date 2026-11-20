@@ -248,9 +248,22 @@ export async function getProject(projectId: string) {
   return apiGet(`/projects/${projectId}`);
 }
 
-export async function createProject(name: string) {
+export interface CreateProjectInput {
+  name: string;
+  slug?: string;
+  environments?: string[];
+  collaborators?: Array<{
+    email: string;
+    role: 'ADMIN' | 'DEVELOPER' | 'VIEWER';
+  }>;
+}
+
+export async function createProject(input: string | CreateProjectInput) {
   const token = await getToken();
   if (!token) redirect('/login');
+
+  const payload = typeof input === 'string' ? { name: input } : input;
+  const { name, slug, environments, collaborators } = payload;
 
   const res = await apiFetch('/api/projects', {
     method: 'POST',
@@ -258,20 +271,168 @@ export async function createProject(name: string) {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, slug, environments }),
   });
 
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     return { error: data?.error || 'Failed to create project' };
   }
-  return res.json();
+
+  const project = await res.json();
+
+  // If collaborators were provided, dispatch invites immediately
+  const inviteResults: Array<{ email: string; token?: string; inviteUrl?: string; error?: string }> = [];
+  if (collaborators && collaborators.length > 0 && project?.id) {
+    for (const collab of collaborators) {
+      if (!collab.email || !collab.email.trim()) continue;
+      try {
+        const inviteRes = await apiFetch(`/api/projects/${project.id}/invites`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ email: collab.email.trim(), role: collab.role }),
+        });
+        const inviteData = await inviteRes.json().catch(() => null);
+        if (inviteRes.ok && inviteData) {
+          inviteResults.push({
+            email: collab.email,
+            token: inviteData.token,
+            inviteUrl: inviteData.inviteUrl || (inviteData.token ? `/invite/${inviteData.token}` : undefined),
+          });
+        } else {
+          inviteResults.push({ email: collab.email, error: inviteData?.error || 'Failed to send invite' });
+        }
+      } catch {
+        inviteResults.push({ email: collab.email, error: 'Could not connect to server' });
+      }
+    }
+  }
+
+  return {
+    ...project,
+    collaboratorInvites: inviteResults,
+  };
+}
+
+export async function updateProject(projectId: string, data: { name?: string; slug?: string }) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  });
+
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: body?.error || 'Failed to update project' };
+  }
+  return { success: true, project: body };
+}
+
+export async function deleteProject(projectId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: body?.error || 'Failed to delete project' };
+  }
+  return { success: true };
 }
 
 // ─── Environments ──────────────────────────────────────────────────────────
 
 export async function getEnvironments(projectId: string) {
   return apiGet(`/projects/${projectId}/environments`);
+}
+
+export async function createEnvironment(projectId: string, name: string, isProtected?: boolean) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/environments`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ name, protected: isProtected }),
+  });
+
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: body?.error || 'Failed to create environment' };
+  }
+  return { success: true, environment: body };
+}
+
+export async function updateEnvironment(projectId: string, envId: string, data: { name?: string; protected?: boolean }) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/environments/${envId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  });
+
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: body?.error || 'Failed to update environment' };
+  }
+  return { success: true, environment: body };
+}
+
+export async function deleteEnvironment(projectId: string, envId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/environments/${envId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: body?.error || 'Failed to delete environment' };
+  }
+  return { success: true };
+}
+
+export async function cloneEnvironment(projectId: string, sourceEnvId: string, targetName: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/projects/${projectId}/environments/${sourceEnvId}/clone`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ name: targetName }),
+  });
+
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: body?.error || 'Failed to clone environment' };
+  }
+  return { success: true, environment: body };
 }
 
 // ─── Secrets — METADATA ONLY ───────────────────────────────────────────────

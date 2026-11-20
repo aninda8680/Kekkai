@@ -1,153 +1,322 @@
-import React from "react";
 import Link from "next/link";
-import { HeroTerminal } from "@/components/marketing/HeroTerminal";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { CopyPill } from "@/components/marketing/CopyPill";
+import { DashboardPreview } from "@/components/marketing/DashboardPreview";
+import { DiskMemory } from "@/components/marketing/DiskMemory";
+import { MarketingNav } from "@/components/marketing/MarketingNav";
+import { Reveal, SectionLabel } from "@/components/marketing/Reveal";
+import { RoleMatrix } from "@/components/marketing/RoleMatrix";
+import { Terminal } from "@/components/marketing/Terminal";
 
+function Github({ className }: { className?: string }) {
+  return <span aria-hidden className={className}>○</span>;
+}
+
+const commands = [
+  ["auth login",   "Authenticate with your vault"],
+  ["init",         "Link a local project"],
+  ["push",         "Encrypt environment into vault"],
+  ["pull",         "Fetch encrypted local backup"],
+  ["run",          "Inject values into process"],
+  ["get",          "Read one secret value"],
+  ["list",         "List keys in environment"],
+  ["history",      "Inspect version history"],
+  ["rollback",     "Restore earlier secret version"],
+  ["env protect",  "Lock production environment changes"],
+  ["token create", "Create scoped CI token"],
+  ["scan",         "Find exposed local secrets"],
+];
+
+function Step({
+  number,
+  title,
+  body,
+  code,
+}: {
+  number: string;
+  title: string;
+  body: string;
+  code: string;
+}) {
+  return (
+    <div className="grid grid-cols-[64px_1fr] gap-6 border-t border-white/[.08] py-10 first:border-t-0 md:grid-cols-[180px_1fr] md:py-16">
+      <span className="font-mono text-3xl tracking-[-.06em] text-[#8A8A8F] md:sticky md:top-32 md:self-start md:text-5xl">
+        {number}
+      </span>
+      <div>
+        <h3 className="text-xl tracking-[-.03em]">{title}</h3>
+        <p className="mt-3 max-w-lg text-sm leading-6 text-[#8A8A8F]">{body}</p>
+        <pre className="mt-6 inline-block border border-white/[.08] bg-white/[.025] px-4 py-3 font-mono text-xs text-[#EDEDED]">
+          <span className="text-[#7CFFB2]">$ </span>{code}
+        </pre>
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-bg-primary text-text-primary selection:bg-brand-soft selection:text-brand-dark overflow-x-hidden font-sans">
-      
-      {/* 6. NAVBAR */}
-      <header className="w-full bg-bg-surface/80 backdrop-blur-md sticky top-0 z-50 border-b border-border-primary transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-6 h-14 md:h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-5 h-5 bg-brand-primary pixel-corners"></div>
-            <span className="font-display font-bold text-lg tracking-tight uppercase">Cloak-Env</span>
-          </div>
-          
-          {/* Page links commented out while coming soon */}
-          {/* <nav className="hidden md:flex items-center gap-8 font-mono text-sm font-medium">
-            <Link href="#product" className="text-text-secondary hover:text-text-primary transition-colors">Product</Link>
-            <Link href="#security" className="text-text-secondary hover:text-text-primary transition-colors">Security</Link>
-            <Link href="#cli" className="text-text-secondary hover:text-text-primary transition-colors">CLI</Link>
-            <Link href="/docs" className="text-text-secondary hover:text-text-primary transition-colors">Docs</Link>
-          </nav> */}
-
-          <div className="flex items-center gap-3 sm:gap-4">
-            <ThemeToggle />
-            <Link href="https://github.com/aninda8680/Kekkai" target="_blank" rel="noopener" className="text-text-secondary hover:text-text-primary transition-colors p-1" title="GitHub Repository">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
-              </svg>
-            </Link>
-            <Link href="/login" className="font-mono text-sm font-medium text-text-secondary hover:text-text-primary transition-colors">Log in</Link>
-            <Link href="/dashboard" className="font-mono text-sm bg-text-primary text-bg-primary px-3 sm:px-4 py-2 pixel-corners hover:bg-brand-primary hover:text-white transition-colors shadow-sm">
-              Get Started
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen overflow-x-clip bg-[#0A0A0B] text-[#EDEDED]">
+      <MarketingNav />
 
       <main>
-        {/* 7. HERO — FIRST SCREEN */}
-        <section className="relative px-6 py-20 md:py-32 max-w-7xl mx-auto overflow-hidden">
-          <div className="flex flex-col lg:flex-row items-center gap-16">
-            
-            <div className="w-full lg:w-[55%] flex flex-col items-start z-10">
-              <div className="font-mono text-xs font-bold text-brand-dark bg-brand-soft uppercase tracking-widest mb-8 border border-brand-primary/20 px-3 py-1 inline-flex items-center gap-2">
-                <span className="w-1.5 h-1.5 bg-brand-primary"></span>
-                CLOAK-ENV / DEVELOPER SECURITY
-              </div>
-              
-              <h1 className="text-4xl md:text-5xl font-display font-extrabold tracking-tighter mb-8 text-text-primary uppercase leading-[0.85] text-balance">
-                COMING SOON
-              </h1>
-              
-              <p className="text-lg md:text-xl text-text-secondary max-w-xl mb-12 font-sans leading-relaxed">
-                A secure secret and environment management platform. 
-                Synchronize across your team and inject directly into runtime. 
-                Stop shipping your <code className="font-mono bg-bg-secondary px-1 py-0.5 text-text-primary">.env</code> file.
-              </p>
-              
-              <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
-                <div className="w-full sm:w-auto font-mono text-sm font-bold bg-text-primary text-bg-primary px-8 py-4 shadow-brutal border-brutal opacity-50 cursor-not-allowed">
-                  Coming Soon
-                </div>
-              </div>
-              
-              <div className="mt-8 flex gap-6 font-mono text-xs text-text-muted uppercase tracking-wider">
-                <span className="flex items-center gap-1.5"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"></polyline></svg> CLI-FIRST</span>
-                <span className="flex items-center gap-1.5"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"></polyline></svg> ENCRYPTED</span>
-                <span className="flex items-center gap-1.5"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"></polyline></svg> OPEN SOURCE</span>
-              </div>
+        {/* ── Hero ─────────────────────────────────────────────────────── */}
+        <section className="mx-auto max-w-[1120px] px-6 pb-24 pt-40 md:pb-36 md:pt-52">
+          <div className="max-w-4xl">
+            <p className="mb-7 font-mono text-[11px] uppercase tracking-[.16em] text-[#7CFFB2]">
+              Self-hosted secret vault
+            </p>
+            <h1 className="hero-title max-w-4xl text-[clamp(3rem,8vw,6.5rem)] font-medium leading-[.92] tracking-[-.06em]">
+              <span>Your secrets, encrypted.</span>
+              <span>Your disk, clean.</span>
+            </h1>
+            <p className="mt-8 max-w-2xl text-base leading-7 text-[#8A8A8F] md:text-lg">
+              Kekkai replaces .env files with an encrypted vault and injects
+              secrets straight into process memory. Open source, runs on your
+              infrastructure.
+            </p>
+            <div className="mt-9 flex flex-wrap items-center gap-3">
+              <Link className="action-primary" href="/register">Get started</Link>
+              <Link className="action-ghost" href="/dashboard/cli">
+                Read the CLI docs <span aria-hidden>→</span>
+              </Link>
             </div>
-
-            <div className="w-full lg:w-[45%] relative z-10">
-              <div className="relative border-brutal bg-bg-surface shadow-brutal overflow-hidden">
-                <div className="absolute top-0 left-0 w-full h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-                </div>
-                <div className="pt-8 w-full h-full">
-                  <HeroTerminal />
-                </div>
-              </div>
-              
-              {/* 9. HERO PIXEL ART / ACCENTS */}
-              <div className="absolute -top-12 -right-8 w-24 h-24 bg-brand-soft/50 -z-10 pixel-corners border border-brand-primary/20"></div>
-              <div className="absolute -bottom-8 -left-8 w-32 h-32 bg-accent-yellow/20 -z-10 pixel-corners border border-accent-yellow/50"></div>
+            <div className="mt-7">
+              <CopyPill value="npm install -g cloak-env" />
             </div>
-            
           </div>
+
+          {/* Terminal — full width, constrained height */}
+          <div className="mt-16 md:mt-20">
+            <Terminal />
+          </div>
+        </section>
+
+        {/* ── Before / After ───────────────────────────────────────────── */}
+        <section id="how-it-works" className="section-border">
+          <Reveal className="mx-auto grid max-w-[1120px] grid-cols-1 gap-0 px-6 py-24 md:grid-cols-2 md:py-40">
+            <div className="border-b border-white/[.08] px-0 py-9 md:border-b-0 md:border-r md:py-0 md:pr-14">
+              <SectionLabel>Before</SectionLabel>
+              <pre className="mt-8 overflow-hidden font-mono text-xs leading-7 text-[#8A8A8F]">
+                <span className="text-[#EDEDED]">DATABASE_URL</span>=postgres://••••{"\n"}
+                <span className="text-[#EDEDED]">STRIPE_SECRET_KEY</span>=sk_live_••••{"\n"}
+                <span className="text-[#EDEDED]">JWT_SECRET</span>=••••{"\n"}
+                {"\n"}
+                <span className="border border-red-300/20 bg-red-400/10 px-2 py-1 text-red-300/80">
+                  committed to git
+                </span>
+              </pre>
+              <p className="mt-10 max-w-sm text-sm text-[#8A8A8F]">
+                Plaintext files spread credentials through every checkout.
+              </p>
+            </div>
+            <div className="px-0 py-9 md:py-0 md:pl-14">
+              <SectionLabel>After</SectionLabel>
+              <pre className="mt-8 font-mono text-xs leading-7">
+                <span className="text-[#7CFFB2]">DATABASE_URL</span>{"  "}••••••••{"\n"}
+                <span className="text-[#7CFFB2]">STRIPE_SECRET_KEY</span>{"  "}••••••••{"\n"}
+                <span className="text-[#7CFFB2]">JWT_SECRET</span>{"  "}••••••••{"\n"}
+                {"\n"}
+                <span className="text-[#8A8A8F]">v4&nbsp;&nbsp; encrypted&nbsp;&nbsp; audited</span>
+              </pre>
+              <p className="mt-10 max-w-sm text-sm text-[#8A8A8F]">
+                Keys are encrypted at rest and injected only at runtime.
+              </p>
+            </div>
+          </Reveal>
+        </section>
+
+        {/* ── How it works (steps) ─────────────────────────────────────── */}
+        <section id="workflow" className="section-border">
+          <div className="mx-auto max-w-[1120px] px-6 py-24 md:py-40">
+            <Reveal>
+              <SectionLabel>How it works</SectionLabel>
+              <h2 className="section-title mt-6">One workflow. No plaintext drift.</h2>
+            </Reveal>
+            <div className="mt-16">
+              <Step
+                number="01"
+                title="Push"
+                body="Encrypt your .env and store its ciphertext in the vault."
+                code="kekkai push"
+              />
+              <Step
+                number="02"
+                title="Share"
+                body="Invite teammates. Give CI only scoped, read-only access."
+                code="kekkai team invite jane@example.com"
+              />
+              <Step
+                number="03"
+                title="Run"
+                body="Start your app with values held in process memory only."
+                code="kekkai run -- npm run dev"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* ── Zero disk footprint (scroll animation) ───────────────────── */}
+        {/* NOTE: DiskMemory is itself a <section>, so no wrapping section-border */}
+        <div className="section-border">
+          <DiskMemory />
+        </div>
+
+        {/* ── Security model ───────────────────────────────────────────── */}
+        <section id="security" className="section-border">
+          <div className="mx-auto grid max-w-[1120px] gap-16 px-6 py-24 md:grid-cols-[.9fr_1.1fr] md:gap-24 md:py-40">
+            <Reveal>
+              <SectionLabel>Security model</SectionLabel>
+              {/* Architecture SVG — properly scaled and centred */}
+              <div className="mt-10 w-full overflow-hidden rounded border border-white/[.06] bg-white/[.02] p-6">
+                <svg
+                  viewBox="0 0 420 200"
+                  className="w-full"
+                  aria-label="Browser connects to API (metadata only); API connects to CLI (decrypts)"
+                >
+                  {/* Connecting lines */}
+                  <line x1="96" y1="100" x2="168" y2="100" stroke="#7CFFB2" strokeWidth="1" strokeDasharray="4 3" />
+                  <line x1="252" y1="100" x2="324" y2="100" stroke="#7CFFB2" strokeWidth="1" strokeDasharray="4 3" />
+                  {/* Arrow heads */}
+                  <polygon points="168,96 178,100 168,104" fill="#7CFFB2" />
+                  <polygon points="324,96 334,100 324,104" fill="#7CFFB2" />
+                  {/* Boxes */}
+                  <rect x="10"  y="68" width="86" height="64" rx="2" fill="none" stroke="rgba(255,255,255,.18)" />
+                  <rect x="178" y="68" width="74" height="64" rx="2" fill="none" stroke="rgba(255,255,255,.18)" />
+                  <rect x="334" y="68" width="76" height="64" rx="2" fill="none" stroke="rgba(255,255,255,.18)" />
+                  {/* Labels */}
+                  <text x="53"  y="98"  fill="#EDEDED" fontSize="12" fontFamily="monospace" textAnchor="middle">Browser</text>
+                  <text x="215" y="98"  fill="#EDEDED" fontSize="12" fontFamily="monospace" textAnchor="middle">API</text>
+                  <text x="372" y="98"  fill="#EDEDED" fontSize="12" fontFamily="monospace" textAnchor="middle">CLI</text>
+                  {/* Sub-labels */}
+                  <text x="53"  y="150" fill="#8A8A8F" fontSize="9" fontFamily="monospace" textAnchor="middle">metadata only</text>
+                  <text x="215" y="150" fill="#7CFFB2" fontSize="9" fontFamily="monospace" textAnchor="middle">enforces RBAC</text>
+                  <text x="372" y="150" fill="#8A8A8F" fontSize="9" fontFamily="monospace" textAnchor="middle">decrypts</text>
+                </svg>
+              </div>
+            </Reveal>
+
+            <Reveal delay={0.08} className="space-y-10 md:pt-6">
+              <div>
+                <SectionLabel>Envelope encryption</SectionLabel>
+                <p className="mt-3 text-sm leading-7 text-[#8A8A8F]">
+                  AES-256-GCM. Per-project DEK wrapped by a master KEK. AAD
+                  binds ciphertext to its project, environment, and version.
+                </p>
+              </div>
+              <div>
+                <SectionLabel>Browser never sees values</SectionLabel>
+                <p className="mt-3 text-sm leading-7 text-[#8A8A8F]">
+                  The dashboard is a control plane. Only the CLI can decrypt.
+                  No <code className="text-[#EDEDED]">getSecretValue()</code> exists in the frontend.
+                </p>
+              </div>
+              <div>
+                <SectionLabel>Audit-first</SectionLabel>
+                <p className="mt-3 text-sm leading-7 text-[#8A8A8F]">
+                  Each decryption enters an HMAC-SHA256 chain first. If
+                  logging fails, decryption halts. No silent reads.
+                </p>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* ── Dashboard preview ────────────────────────────────────────── */}
+        <section className="section-border">
+          <div className="mx-auto max-w-[1120px] px-6 py-24 md:py-40">
+            <Reveal>
+              <SectionLabel>Dashboard</SectionLabel>
+              <h2 className="section-title mt-6">Control the vault. Not the values.</h2>
+              <DashboardPreview />
+              <p className="mt-5 text-center font-mono text-[11px] uppercase tracking-[.12em] text-[#8A8A8F]">
+                Metadata in the browser. Values in the terminal.
+              </p>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* ── Teams + CI ───────────────────────────────────────────────── */}
+        <section className="section-border">
+          <div className="mx-auto grid max-w-[1120px] gap-16 px-6 py-24 md:grid-cols-2 md:py-40">
+            <Reveal>
+              <SectionLabel>Teams</SectionLabel>
+              <h2 className="section-title mt-6">Small permissions surface.</h2>
+              <RoleMatrix />
+            </Reveal>
+            <Reveal delay={0.08}>
+              <SectionLabel>CI</SectionLabel>
+              <pre className="mt-10 overflow-x-auto border border-white/[.08] bg-white/[.025] p-5 font-mono text-xs leading-7 text-[#8A8A8F]">
+                <span className="text-[#EDEDED]">env:</span>{"\n"}
+                {"  "}<span className="text-[#7CFFB2]">CLOAK_ENV_TOKEN</span>{": ${{ secrets.CLOAK_ENV_TOKEN }}"}{"\n"}
+                <span className="text-[#EDEDED]">steps:</span>{"\n"}
+                {"  "}- run: <span className="text-[#EDEDED]">kekkai run -- npm test</span>
+              </pre>
+              <p className="mt-5 text-sm leading-6 text-[#8A8A8F]">
+                Service tokens are environment-scoped, read-only, and expire
+                within 90 days.
+              </p>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* ── Command index ────────────────────────────────────────────── */}
+        <section id="cli" className="section-border">
+          <div className="mx-auto max-w-[1120px] px-6 py-24 md:py-40">
+            <Reveal>
+              <SectionLabel>Command index</SectionLabel>
+              <h2 className="section-title mt-6">Everything stays in the terminal.</h2>
+              <div className="mt-12 grid border-t border-white/[.08] md:grid-cols-2">
+                {commands.map(([command, description]) => (
+                  <CopyPill
+                    key={command}
+                    compact
+                    value={`kekkai ${command}`}
+                    description={description}
+                  />
+                ))}
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* ── CTA / self-hosted ────────────────────────────────────────── */}
+        <section className="section-border">
+          <Reveal className="mx-auto max-w-[1120px] px-6 py-32 text-center md:py-44">
+            <SectionLabel>Self-hosted</SectionLabel>
+            <h2 className="mx-auto mt-7 max-w-3xl text-3xl tracking-[-.04em] md:text-5xl">
+              Run it on your own infrastructure. Your data never leaves your servers.
+            </h2>
+            <p className="mt-7 font-mono text-xs text-[#8A8A8F]">
+              Next.js&nbsp;&nbsp; Express&nbsp;&nbsp; PostgreSQL&nbsp;&nbsp; Redis&nbsp;&nbsp; Prisma
+            </p>
+            <Link href="/register" className="action-primary mt-10 inline-flex">
+              Get started
+            </Link>
+          </Reveal>
         </section>
       </main>
 
-      {/* 36. FOOTER */}
-      <footer className="border-t border-border-primary bg-bg-surface py-20 px-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-16">
-            <div className="md:col-span-1">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-6 h-6 bg-brand-dark pixel-corners"></div>
-                <span className="font-display font-bold text-xl tracking-tight uppercase">Cloak-Env</span>
-              </div>
-              <p className="text-sm font-sans text-text-secondary max-w-xs">
-                Secure environment management for developers.
-                Encrypted, CLI-first, professional grade.
-              </p>
-            </div>
-            
-            <div>
-              <h4 className="font-mono font-bold text-sm uppercase mb-6 tracking-widest">Product</h4>
-              <ul className="space-y-4 font-sans text-sm text-text-secondary">
-                <li><Link href="#security" className="hover:text-brand-primary transition-colors">Security</Link></li>
-                <li><Link href="#cli" className="hover:text-brand-primary transition-colors">CLI Workflow</Link></li>
-                <li><Link href="/dashboard" className="hover:text-brand-primary transition-colors">Dashboard</Link></li>
-              </ul>
-            </div>
-            
-            <div>
-              <h4 className="font-mono font-bold text-sm uppercase mb-6 tracking-widest">Resources</h4>
-              <ul className="space-y-4 font-sans text-sm text-text-secondary">
-                <li><Link href="/docs" className="hover:text-brand-primary transition-colors">Documentation</Link></li>
-                <li><Link href="https://github.com/aninda8680/Kekkai" className="hover:text-brand-primary transition-colors">GitHub</Link></li>
-                <li><Link href="/api" className="hover:text-brand-primary transition-colors">API Reference</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-mono font-bold text-sm uppercase mb-6 tracking-widest">Company</h4>
-              <ul className="space-y-4 font-sans text-sm text-text-secondary">
-                <li><Link href="/about" className="hover:text-brand-primary transition-colors">About</Link></li>
-                <li><Link href="/contact" className="hover:text-brand-primary transition-colors">Contact</Link></li>
-              </ul>
-            </div>
+      <footer className="relative overflow-hidden border-t border-white/[.08] px-6 pb-8 pt-12">
+        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-5 font-mono text-xs text-[#8A8A8F]">
+          <span className="text-[#EDEDED]">kekkai</span>
+          <div className="flex gap-5">
+            <Link href="#how-it-works">How it works</Link>
+            <Link href="#security">Security</Link>
+            <Link href="#cli">CLI</Link>
+            <a href="https://github.com/aninda8680/Kekkai">
+              <Github className="inline h-3.5 w-3.5" /> Open source
+            </a>
           </div>
-          
-          <div className="border-t border-border-primary pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-            <div className="font-mono text-xs text-text-secondary flex items-center gap-2">
-              <div className="w-2 h-2 bg-text-muted pixel-corners"></div>
-              © {new Date().getFullYear()} CLOAK-ENV
-            </div>
-            <div className="flex gap-6 font-mono text-xs">
-              <Link href="/privacy" className="text-text-secondary hover:text-text-primary">Privacy</Link>
-              <Link href="/terms" className="text-text-secondary hover:text-text-primary">Terms</Link>
-            </div>
-          </div>
+          <span>© 2026 Kekkai</span>
+        </div>
+        <div
+          aria-hidden
+          className="pointer-events-none mt-8 translate-y-[38%] text-center text-[20vw] font-medium leading-none tracking-[-.08em] text-white/[.04]"
+        >
+          kekkai
         </div>
       </footer>
     </div>
   );
 }
+

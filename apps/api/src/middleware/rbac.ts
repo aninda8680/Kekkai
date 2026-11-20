@@ -24,21 +24,21 @@ export async function getProjectMembership(
   userId: string,
   projectId: string
 ): Promise<MembershipResult> {
-  const project = await prisma.project.findUnique({
-    where: { id: projectId },
+  const project = await prisma.project.findFirst({
+    where: { OR: [{ id: projectId }, { slug: projectId }] },
     include: { members: { where: { userId } } },
   });
 
   if (!project) return { isMember: false, role: null, projectId, memberId: null };
 
   if (project.ownerId === userId) {
-    return { isMember: true, role: 'OWNER', projectId, memberId: null };
+    return { isMember: true, role: 'OWNER', projectId: project.id, memberId: null };
   }
 
   const member = project.members[0];
-  if (!member) return { isMember: false, role: null, projectId, memberId: null };
+  if (!member) return { isMember: false, role: null, projectId: project.id, memberId: null };
 
-  return { isMember: true, role: member.role as Role, projectId, memberId: member.id };
+  return { isMember: true, role: member.role as Role, projectId: project.id, memberId: member.id };
 }
 
 export async function getProjectIdFromEnvironment(

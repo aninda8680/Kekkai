@@ -46,29 +46,16 @@ export default async function ProjectMembersSettingsPage({
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 md:space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 md:pb-4 border-b border-border-primary">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-primary">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-mono text-[10px] font-bold text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase">
-              TEAM // ACCESS CONTROL
-            </span>
-          </div>
-          <h1 className="text-xl md:text-2xl lg:text-3xl font-display font-extrabold uppercase tracking-tight text-text-primary">
-            Members & Invites
-          </h1>
-          <p className="text-text-secondary text-xs sm:text-sm font-sans mt-0.5">
+          <h2 className="text-base font-display font-extrabold uppercase tracking-tight text-text-primary">
+            Members &amp; Access Control
+          </h2>
+          <p className="text-text-secondary text-xs font-sans mt-0.5">
             Manage vault collaborators, pending email invitations, and per-environment permissions.
           </p>
         </div>
-
-        <Link
-          href={`/dashboard/projects/${projectId}`}
-          className="font-mono text-xs font-bold uppercase px-3.5 py-2 border-brutal bg-bg-surface hover:bg-bg-secondary text-text-primary shadow-brutal transition-all pixel-corners self-start sm:self-auto flex items-center gap-2"
-        >
-          <span>&larr;</span>
-          <span>Project Overview</span>
-        </Link>
       </div>
 
       <MembersClient

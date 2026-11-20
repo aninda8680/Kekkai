@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
+import { CopyCliButton } from '@/components/CopyCliButton';
 
 interface CliCommand {
   label: string;
@@ -10,13 +11,6 @@ interface CliCommand {
 }
 
 export function CliSetupClient() {
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  const copyToClipboard = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2000);
-  };
 
   const authCommands: CliCommand[] = [
     {
@@ -125,13 +119,7 @@ export function CliSetupClient() {
 
                   <div className="bg-bg-secondary border border-border-primary p-2.5 flex items-center justify-between gap-2 font-mono text-xs pixel-corners">
                     <code className="text-brand-dark dark:text-brand-bright truncate select-all">{item.command}</code>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(item.command, key)}
-                      className="shrink-0 px-2.5 py-1 text-[11px] font-mono font-bold uppercase bg-bg-surface hover:bg-brand-soft text-text-primary hover:text-brand-dark border border-border-primary transition-colors pixel-corners cursor-pointer"
-                    >
-                      {copiedKey === key ? 'Copied!' : 'Copy'}
-                    </button>
+                    <CopyCliButton command={item.command} label="Copy" variant="compact" />
                   </div>
                 </div>
               );
@@ -186,13 +174,7 @@ export function CliSetupClient() {
 
                   <div className="bg-bg-secondary border border-border-primary p-2.5 flex items-center justify-between gap-3 font-mono text-xs pixel-corners min-w-[280px]">
                     <code className="text-brand-dark dark:text-brand-bright truncate select-all">{item.command}</code>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(item.command, key)}
-                      className="shrink-0 px-2.5 py-1 text-[11px] font-mono font-bold uppercase bg-bg-surface hover:bg-brand-soft text-text-primary hover:text-brand-dark border border-border-primary transition-colors pixel-corners cursor-pointer"
-                    >
-                      {copiedKey === key ? 'Copied!' : 'Copy'}
-                    </button>
+                    <CopyCliButton command={item.command} label="Copy" variant="compact" />
                   </div>
                 </div>
               );

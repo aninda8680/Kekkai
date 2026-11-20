@@ -322,7 +322,12 @@ export const refresh = async (req: Request, res: Response) => {
     }).catch(() => {});
   }
 
-  return res.json({ accessToken, refreshToken: newRaw });
+  return res.json({
+    accessToken,
+    refreshToken: newRaw,
+    expires_in: null,
+    expiresIn: null,
+  });
 };
 
 
@@ -461,7 +466,7 @@ export const deviceCodePoll = async (req: Request, res: Response) => {
     status: 'authorized',
     access_token: accessToken,
     refresh_token: raw,
-    expires_in: 15 * 60,
+    expires_in: null, // Persistent CLI token (never expires on device)
     // Legacy fields for backward compat
     accessToken,
     refreshToken: raw,
@@ -547,10 +552,16 @@ export const deviceCodeApprove = async (req: AuthRequest, res: Response) => {
 // ─── Logout ───────────────────────────────────────────────────────────────
 
 export const logout = async (req: Request, res: Response) => {
-  const raw = req.cookies[REFRESH_COOKIE];
+  const raw = req.cookies[REFRESH_COOKIE] || req.body?.refreshToken;
   if (raw) {
     const hash = hashToken(raw);
-    await prisma.refreshToken.updateMany({ where: { tokenHash: hash }, data: { used: true } });
+    const rt = await prisma.refreshToken.findUnique({ where: { tokenHash: hash } });
+    if (rt) {
+      await prisma.refreshToken.updateMany({ where: { familyId: rt.familyId }, data: { used: true } });
+      await prisma.cliDevice.updateMany({ where: { familyId: rt.familyId }, data: { revoked: true } });
+    } else {
+      await prisma.refreshToken.updateMany({ where: { tokenHash: hash }, data: { used: true } });
+    }
     // Invalidate the web session too
     const sessionToken = hashToken(raw);
     await prisma.webSession.updateMany({
@@ -582,7 +593,10 @@ export const getMe = async (req: AuthRequest, res: Response) => {
       user = { ...user, username: fallbackUsername };
     }
   }
-  return res.json(user);
+  return res.json({
+    ...user,
+    frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
+  });
 };
 
 // ─── Update Profile (Username) ───────────────────────────────────────────
@@ -683,6 +697,52 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
   ]);
 
   return res.json({ message: 'Password updated successfully. All active sessions have been revoked.' });
+};
+
+// ─── Verify Password (Step-up auth for CLI and sensitive operations) ──────
+
+const VerifyPasswordSchema = z.object({
+  password: z.string().min(1, 'Password is required'),
+});
+
+export const verifyPasswordHandler = async (req: AuthRequest, res: Response) => {
+  const parsed = VerifyPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Password is required' });
+  }
+
+  const { password } = parsed.data;
+  const userId = req.user?.id;
+  if (!userId) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.passwordHash) {
+    return res.status(401).json({ error: 'User not found or password not configured' });
+  }
+
+  const valid = await verifyPassword(user.passwordHash, password);
+  if (!valid) {
+    await prisma.auditLog.create({
+      data: {
+        userId,
+        action: 'PASSWORD_VERIFICATION_FAILED',
+        ipAddress: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
+      },
+    }).catch(() => {});
+    return res.status(401).json({ error: 'Incorrect account password' });
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      userId,
+      action: 'PASSWORD_VERIFICATION_SUCCESS',
+      ipAddress: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
+    },
+  }).catch(() => {});
+
+  return res.json({ ok: true, message: 'Password verified successfully' });
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────

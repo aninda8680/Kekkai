@@ -1,5 +1,12 @@
 import { Router } from 'express';
-import { getProjects, createProject, getProject } from '../controllers/projects.controller';
+import {
+  getProjects,
+  createProject,
+  getProject,
+  checkProjectAccess,
+  updateProject,
+  deleteProject,
+} from '../controllers/projects.controller';
 import {
   createInviteHandler,
   listInvitesHandler,
@@ -28,7 +35,10 @@ router.use(generalLimiter);
 // ── Projects ──
 router.get('/', getProjects);
 router.post('/', createProject);
+router.get('/:projectId/check-access', checkProjectAccess);
 router.get('/:projectId', getProject);
+router.patch('/:projectId', updateProject);
+router.delete('/:projectId', deleteProject);
 
 // ── Invites ──
 router.post('/:projectId/invites', createInviteHandler);

@@ -70,9 +70,22 @@ function getApiUrl(): string {
   return getHost();
 }
 
+/** The web app frontend URL for dashboards, settings, and browser flows. */
+function getWebUrl(): string {
+  if (process.env.CLOAK_ENV_WEB_URL) return process.env.CLOAK_ENV_WEB_URL.trim();
+  const config = loadGlobalConfig();
+  if (config.webUrl) return config.webUrl.trim();
+  const host = getHost();
+  if (host.includes('localhost:4000')) return host.replace('4000', '3000');
+  if (host.includes('127.0.0.1:4000')) return host.replace('4000', '3000');
+  if (host.includes('://api.')) return host.replace('://api.', '://app.');
+  return host.replace(/\/api\/?$/, '');
+}
+
 interface GlobalConfig {
   host?: string;           // canonical CLOAK-ENV host (replaces apiUrl)
   apiUrl?: string;         // DEPRECATED — kept for backward compat, migrated on read
+  webUrl?: string;         // Web frontend URL (dashboard / settings)
   user?: {
     id: string;
     email: string;
@@ -271,7 +284,7 @@ async function apiFetch(
       if (refreshData?.accessToken) {
         config.accessToken = refreshData.accessToken;
         if (refreshData.refreshToken) config.refreshToken = refreshData.refreshToken;
-        if (refreshData.expiresIn) config.expiresAt = Date.now() + refreshData.expiresIn * 1000;
+        delete config.expiresAt; // Persistent CLI token
         saveGlobalConfig(config);
         // Retry original request with new token
         headers['Authorization'] = `Bearer ${refreshData.accessToken}`;
@@ -280,7 +293,7 @@ async function apiFetch(
         // Refresh failed — clear stale credentials to force re-login
         config.accessToken = undefined;
         config.refreshToken = undefined;
-        config.expiresAt = undefined;
+        delete config.expiresAt;
         saveGlobalConfig(config);
       }
     }
@@ -346,7 +359,15 @@ function copyToClipboard(text: string): void {
     } else if (process.platform === 'darwin') {
       execSync('pbcopy', { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
     } else {
-      execSync('xclip -selection clipboard', { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
+      try {
+        execSync('xclip -selection clipboard', { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
+      } catch {
+        try {
+          execSync('xsel --clipboard --input', { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
+        } catch {
+          execSync('wl-copy', { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
+        }
+      }
     }
   } catch {
     // clipboard utility fallback
@@ -362,7 +383,10 @@ function writeEnvFile(filePath: string, secrets: Record<string, string>): void {
 async function prompt(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve) => {
-    rl.question(question, (answer) => { rl.close(); resolve(answer); });
+    rl.question(question, (answer) => {
+      rl.on('close', () => resolve(answer));
+      rl.close();
+    });
   });
 }
 
@@ -372,6 +396,114 @@ async function confirm(message: string, defaultNo = true): Promise<boolean> {
   const lower = answer.trim().toLowerCase();
   if (defaultNo) return lower === 'y' || lower === 'yes';
   return lower !== 'n' && lower !== 'no';
+}
+
+function parseProjectTarget(input: string): { projectIdOrSlug: string; envName?: string } {
+  let trimmed = input.trim();
+  trimmed = trimmed.replace(/^["']|["']$/g, '');
+
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    try {
+      const parsedUrl = new URL(trimmed);
+      const envFromQuery = parsedUrl.searchParams.get('env');
+      // Match /dashboard/projects/:idOrSlug or /projects/:idOrSlug
+      const match = parsedUrl.pathname.match(/(?:\/dashboard)?\/projects\/([^/?#]+)(?:\/environments\/([^/?#]+))?/i);
+      if (match && match[1]) {
+        return {
+          projectIdOrSlug: decodeURIComponent(match[1]),
+          envName: match[2] ? decodeURIComponent(match[2]) : (envFromQuery || undefined),
+        };
+      }
+      // Or pathname like /portfolio
+      const cleanPath = parsedUrl.pathname.replace(/^\/|\/$/g, '');
+      if (cleanPath && !cleanPath.includes('/')) {
+        return { projectIdOrSlug: decodeURIComponent(cleanPath), envName: envFromQuery || undefined };
+      }
+    } catch {
+      // Fallback
+    }
+  }
+  return { projectIdOrSlug: trimmed };
+}
+
+async function promptPassword(question: string): Promise<string> {
+  if (!process.stdin.isTTY) {
+    return prompt(question);
+  }
+
+  return new Promise((resolve) => {
+    process.stdout.write(question);
+    const stdin = process.stdin;
+    const wasRaw = stdin.isRaw;
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding('utf8');
+
+    let password = '';
+    const onData = (ch: string) => {
+      if (ch === '\n' || ch === '\r' || ch === '\u0004') {
+        stdin.setRawMode(wasRaw || false);
+        stdin.removeListener('data', onData);
+        process.stdout.write('\n');
+        resolve(password);
+      } else if (ch === '\u0003') { // Ctrl+C
+        stdin.setRawMode(wasRaw || false);
+        stdin.removeListener('data', onData);
+        process.stdout.write('\n');
+        process.exit(1);
+      } else if (ch === '\u0008' || ch === '\x7f') { // Backspace
+        if (password.length > 0) {
+          password = password.slice(0, -1);
+          process.stdout.write('\b \b');
+        }
+      } else {
+        password += ch;
+        process.stdout.write('*');
+      }
+    };
+    stdin.on('data', onData);
+  });
+}
+
+async function verifyAccountPassword(
+  token: string,
+  promptText = 'Enter account password to authorize vault sync: '
+): Promise<boolean> {
+  // Service tokens (CI/CD machine credentials) do not have account passwords
+  if (token.startsWith('cloak_svc_') || token.startsWith('cloak-env_svc_')) {
+    return true;
+  }
+
+  // Allow environment variable for scripts/automation
+  let password = process.env.CLOAK_ENV_PASSWORD;
+  if (!password) {
+    if (!process.stdin.isTTY) {
+      console.error(chalk.red('✗ Account password required for this action. Set CLOAK_ENV_PASSWORD or run interactively.'));
+      return false;
+    }
+    password = await promptPassword(chalk.bold(`🔒 Security Check — ${promptText}`));
+  }
+
+  if (!password || password.trim() === '') {
+    console.error(chalk.red('✗ Password cannot be empty. Operation aborted.'));
+    return false;
+  }
+
+  const spinner = ora('Verifying account credentials...').start();
+  const res = await apiFetch('/api/auth/verify-password', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  }, token);
+  spinner.stop();
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    console.error(chalk.red(`✗ Authentication failed: ${err.error || 'Incorrect account password'}. Operation aborted.`));
+    return false;
+  }
+
+  console.log(chalk.green('  ✓ Account password verified'));
+  return true;
 }
 
 async function confirmActionWithEnv(opts: {
@@ -562,7 +694,7 @@ async function runAuthLogin(opts: {
       config.host         = sessionHost || config.host || DEFAULT_HOST;
       config.accessToken  = accessToken;
       config.refreshToken = refreshToken;
-      config.expiresAt    = Date.now() + tokenExpiresIn * 1000;
+      delete config.expiresAt; // Persistent CLI credentials — stored indefinitely on device like GitHub CLI
       if (userEmail || username) config.user = { id: userId, email: userEmail, username };
       if (username) config.username = username;
       if (userEmail) config.email = userEmail;  // legacy compat
@@ -603,53 +735,69 @@ authCmd
   .description('Show current authentication state')
   .action(async () => {
     const config = loadGlobalConfig();
-    const local = loadLocalConfig();
     const token = getToken();
 
     if (!token) {
-      console.log(chalk.yellow('Not authenticated.'));
       console.log('');
-      console.log('Run:');
-      console.log('');
-      console.log(`  ${chalk.bold('cloak-env auth login')}`);
+      console.log(chalk.yellow('Not logged in.'));
+      console.log(`Run ${chalk.bold('cloak-env auth login')} to authenticate.`);
       console.log('');
       return;
     }
 
-    const username = config.user?.username || config.username || chalk.gray('(unknown)');
-    const email    = config.user?.email || config.email || chalk.gray('(unknown)');
-    const host     = getHost();
+    let username = config.user?.username || config.username || '';
+    let email = config.user?.email || config.email || '';
+    let authError: string | null = null;
 
-    let statusLine = chalk.green('Authenticated');
-    let expiresLine = '';
+    // Verify token with server and refresh if needed
+    try {
+      const res = await apiFetch('/api/auth/me', {}, token);
+      if (res.ok) {
+        const me = await res.json();
+        if (me.username) username = me.username;
+        if (me.email) email = me.email;
 
-    if (config.expiresAt) {
-      const minsLeft = Math.round((config.expiresAt - Date.now()) / 60_000);
-      if (minsLeft > 0) {
-        statusLine  = chalk.green('Authenticated');
-        expiresLine = minsLeft === 1 ? 'in 1 minute'
-          : minsLeft < 60 ? `in ${minsLeft} minutes`
-          : `in ${Math.round(minsLeft / 60)} hours`;
-      } else {
-        statusLine  = chalk.yellow('Token expired (will auto-refresh on next command)');
-        expiresLine = 'expired';
+        let updated = false;
+        if (!config.user || config.user.username !== username || config.user.email !== email) {
+          config.user = { id: me.id || config.user?.id || '', email, username };
+          updated = true;
+        }
+        if (me.frontendUrl && config.webUrl !== me.frontendUrl) {
+          config.webUrl = me.frontendUrl;
+          updated = true;
+        }
+        if (config.expiresAt) {
+          delete config.expiresAt;
+          updated = true;
+        }
+        if (updated) saveGlobalConfig(config);
+      } else if (res.status === 401) {
+        authError = 'Authentication token is invalid or has been revoked. Run cloak-env auth login to re-authenticate.';
       }
+    } catch {
+      // Offline / server unreachable — fall back to device cached credentials
     }
 
-    const label = (s: string) => chalk.bold(s.padEnd(16));
-    console.log('');
-    console.log(chalk.bold('CLOAK-ENV Authentication Status'));
-    console.log('');
-    console.log(`${label('Account')}${username} <${email}>`);
-    console.log(`${label('Host')}${chalk.cyan(host)}`);
-    console.log(`${label('Status')}${statusLine}`);
-    if (expiresLine) console.log(`${label('Token Expires')}${expiresLine}`);
-    if (local) {
-      console.log(`${label('Active Project')}${chalk.bold(local.projectName)} (${local.projectId})`);
-      console.log(`${label('Environment')}${chalk.bold(local.environmentName)}`);
-    } else {
-      console.log(`${label('Active Project')}${chalk.gray('None (run `cloak-env init`)')}`);
+    if (authError) {
+      console.log('');
+      console.log(`  ${chalk.red('✗')} ${chalk.red(authError)}`);
+      console.log('');
+      return;
     }
+
+    const webUrl = getWebUrl();
+    const dashboardUrl = `${webUrl}/dashboard`;
+    const profileUrl = `${webUrl}/dashboard/settings`;
+
+    const label = (s: string) => chalk.bold(s.padEnd(12));
+
+    console.log('');
+    console.log(chalk.green('✓') + ' ' + chalk.bold('Authenticated with CLOAK-ENV'));
+    console.log('');
+    console.log(`  ${label('Username:')}${chalk.cyan(username || '(none)')}`);
+    console.log(`  ${label('Email:')}${email || '(none)'}`);
+    console.log(`  ${label('Dashboard:')}${chalk.underline.blue(dashboardUrl)}`);
+    console.log(`  ${label('Profile:')}${chalk.underline.blue(profileUrl)}`);
     console.log('');
   });
 
@@ -773,14 +921,47 @@ program
 
 
 
+// ─── UNLINK ───────────────────────────────────────────────────────────────
+
+program
+  .command('unlink')
+  .description('Unlink this directory from its CLOAK-ENV project')
+  .action(() => {
+    const local = loadLocalConfig();
+    if (!local) {
+      console.log(chalk.yellow('No project currently linked to this directory.'));
+      return;
+    }
+    try {
+      if (fs.existsSync(LOCAL_CONFIG_FILE)) {
+        fs.unlinkSync(LOCAL_CONFIG_FILE);
+      }
+      console.log(chalk.green(`✓ Unlinked this directory from project '${chalk.bold(local.projectName)}'.`));
+    } catch (err: any) {
+      console.error(chalk.red(`✗ Failed to unlink: ${err.message}`));
+      process.exit(1);
+    }
+  });
+
 // ─── INIT ─────────────────────────────────────────────────────────────────
 
 program
-  .command('init')
-  .description('Link this directory to a CLOAK-ENV project and environment')
-  .option('--project <idOrSlug>', 'Specify project by ID or slug directly')
+  .command('init [target]')
+  .description('Link this directory to a CLOAK-ENV project and environment (accepts project URL, slug, or ID)')
+  .option('--project <idOrSlugOrUrl>', 'Specify project by ID, slug, or dashboard URL')
+  .option('-e, --env <name>', 'Specify environment name directly (e.g. development, staging, production)')
   .option('--force', 'Relink even if already configured')
-  .action(async (opts) => {
+  .action(async (targetArg, optsArg) => {
+    let rawTarget: string | undefined;
+    let opts: any;
+    if (typeof targetArg === 'object' && targetArg !== null && !optsArg) {
+      opts = targetArg;
+      rawTarget = opts.project;
+    } else {
+      opts = optsArg || {};
+      rawTarget = typeof targetArg === 'string' ? targetArg : opts.project;
+    }
+
     const existing = loadLocalConfig();
     if (existing && !opts.force) {
       console.log(chalk.yellow(`Already linked to project '${existing.projectName}' (${existing.environmentName}).`));
@@ -790,20 +971,27 @@ program
 
     const token = requireToken();
     let project: any = null;
+    let targetEnvName: string | undefined = opts.env;
 
-    if (opts.project) {
-      const checkRes = await apiFetch(`/api/projects/${opts.project}/check-access`, {}, token);
+    if (rawTarget) {
+      const parsed = parseProjectTarget(rawTarget);
+      const targetIdentifier = parsed.projectIdOrSlug;
+      if (parsed.envName && !targetEnvName) {
+        targetEnvName = parsed.envName;
+      }
+
+      const checkRes = await apiFetch(`/api/projects/${targetIdentifier}/check-access`, {}, token);
       if (checkRes.ok) {
         const access = await checkRes.json();
         if (!access.isMember) {
           if (access.hasPendingInvite) {
-            console.log(chalk.yellow(`You have a pending invite to ${access.projectName || opts.project}. Accept it on the dashboard: ${access.webUrl}`));
+            console.log(chalk.yellow(`You have a pending invite to ${access.projectName || targetIdentifier}. Accept it on the dashboard: ${access.webUrl}`));
             return;
           }
-          console.error(chalk.red(`✗ You are not a member of project '${opts.project}'.`));
+          console.error(chalk.red(`✗ You are not a member of project '${targetIdentifier}'.`));
           process.exit(1);
         }
-        const pRes = await apiFetch(`/api/projects/${opts.project}`, {}, token);
+        const pRes = await apiFetch(`/api/projects/${targetIdentifier}`, {}, token);
         if (pRes.ok) project = await pRes.json();
       }
     }
@@ -820,35 +1008,70 @@ program
         return;
       }
 
-      console.log(chalk.bold('\nAvailable projects:\n'));
-      projects.forEach((p: any, i: number) => console.log(`  ${chalk.cyan(i + 1)}) ${p.name} ${chalk.gray('(' + p.slug + ')')}`));
+      if (rawTarget) {
+        console.log(chalk.yellow(`\n⚠ Project '${rawTarget}' not found or inaccessible.`));
+        const cleanRaw = rawTarget.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const matched = projects.find((p: any) => {
+          const pName = p.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const pSlug = p.slug.toLowerCase().replace(/[^a-z0-9]/g, '');
+          return pSlug === cleanRaw || pName === cleanRaw || (cleanRaw.length >= 3 && (pSlug.includes(cleanRaw) || cleanRaw.includes(pSlug)));
+        });
 
-      const projIdxStr = await prompt('\nSelect project number (or type slug/ID): ');
-      const trimmedInput = projIdxStr.trim();
-      const projIdx = parseInt(trimmedInput, 10) - 1;
-
-      if (!isNaN(projIdx) && projIdx >= 0 && projIdx < projects.length) {
-        project = projects[projIdx];
-      } else if (trimmedInput) {
-        const checkRes = await apiFetch(`/api/projects/${trimmedInput}/check-access`, {}, token);
-        if (checkRes.ok) {
-          const access = await checkRes.json();
-          if (!access.isMember) {
-            if (access.hasPendingInvite) {
-              console.log(chalk.yellow(`You have a pending invite to ${access.projectName || trimmedInput}. Accept it on the dashboard: ${access.webUrl}`));
-              return;
-            }
-            console.error(chalk.red(`✗ You are not a member of project '${trimmedInput}'.`));
-            process.exit(1);
+        if (matched) {
+          console.log(chalk.cyan(`  Did you mean ${chalk.bold(matched.name)} (slug: ${matched.slug})?`));
+          const useSuggested = await confirm(`Connect to '${matched.name}'?`, false);
+          if (useSuggested) {
+            project = matched;
           }
-          const pRes = await apiFetch(`/api/projects/${trimmedInput}`, {}, token);
-          if (pRes.ok) project = await pRes.json();
         }
       }
 
       if (!project) {
-        console.error(chalk.red('Invalid selection'));
-        process.exit(1);
+        console.log(chalk.bold('\nAvailable projects:\n'));
+        projects.forEach((p: any, i: number) => console.log(`  ${chalk.cyan(i + 1)}) ${p.name} ${chalk.gray('(' + p.slug + ')')}`));
+
+        const projIdxStr = await prompt('\nSelect project number (or paste URL / type slug / ID): ');
+        const trimmedInput = projIdxStr.trim();
+        const projIdx = parseInt(trimmedInput, 10) - 1;
+
+        if (!isNaN(projIdx) && projIdx >= 0 && projIdx < projects.length) {
+          project = projects[projIdx];
+        } else if (trimmedInput) {
+          const parsed = parseProjectTarget(trimmedInput);
+          const targetId = parsed.projectIdOrSlug;
+          if (parsed.envName && !targetEnvName) {
+            targetEnvName = parsed.envName;
+          }
+
+          // Direct match from already fetched projects list
+          project = projects.find((p: any) =>
+            p.id === targetId ||
+            p.slug.toLowerCase() === targetId.toLowerCase() ||
+            p.name.toLowerCase() === targetId.toLowerCase()
+          );
+
+          if (!project) {
+            const checkRes = await apiFetch(`/api/projects/${targetId}/check-access`, {}, token);
+            if (checkRes.ok) {
+              const access = await checkRes.json();
+              if (!access.isMember) {
+                if (access.hasPendingInvite) {
+                  console.log(chalk.yellow(`You have a pending invite to ${access.projectName || targetId}. Accept it on the dashboard: ${access.webUrl}`));
+                  return;
+                }
+                console.error(chalk.red(`✗ You are not a member of project '${targetId}'.`));
+                process.exit(1);
+              }
+              const pRes = await apiFetch(`/api/projects/${targetId}`, {}, token);
+              if (pRes.ok) project = await pRes.json();
+            }
+          }
+        }
+
+        if (!project) {
+          console.error(chalk.red('Invalid selection'));
+          process.exit(1);
+        }
       }
     }
 
@@ -856,16 +1079,27 @@ program
     const envRes = await apiFetch(`/api/projects/${project.id}/environments`, {}, token);
     const envs = await envRes.json();
 
-    console.log(chalk.bold('\nAvailable environments:\n'));
-    envs.forEach((e: any, i: number) => {
-      const protLabel = e.protected ? chalk.yellow(' [protected]') : '';
-      console.log(`  ${chalk.cyan(i + 1)}) ${e.name}${protLabel} ${chalk.gray('(' + e.secretCount + ' secrets)')}`);
-    });
+    let env: any = null;
+    const requestedEnv = targetEnvName || opts.env;
+    if (requestedEnv) {
+      env = envs.find((e: any) => e.name.toLowerCase() === requestedEnv.toLowerCase() || e.id === requestedEnv);
+      if (!env) {
+        console.warn(chalk.yellow(`Environment '${requestedEnv}' not found, please select from available:`));
+      }
+    }
 
-    const envIdxStr = await prompt('\nSelect environment number: ');
-    const envIdx = parseInt(envIdxStr, 10) - 1;
-    if (envIdx < 0 || envIdx >= envs.length) { console.error(chalk.red('Invalid selection')); process.exit(1); }
-    const env = envs[envIdx];
+    if (!env) {
+      console.log(chalk.bold('\nAvailable environments:\n'));
+      envs.forEach((e: any, i: number) => {
+        const protLabel = e.protected ? chalk.yellow(' [protected]') : '';
+        console.log(`  ${chalk.cyan(i + 1)}) ${e.name}${protLabel} ${chalk.gray('(' + e.secretCount + ' secrets)')}`);
+      });
+
+      const envIdxStr = await prompt('\nSelect environment number: ');
+      const envIdx = parseInt(envIdxStr, 10) - 1;
+      if (envIdx < 0 || envIdx >= envs.length) { console.error(chalk.red('Invalid selection')); process.exit(1); }
+      env = envs[envIdx];
+    }
 
     saveLocalConfig({ projectId: project.id, projectName: project.name, environmentId: env.id, environmentName: env.name });
 
@@ -875,6 +1109,27 @@ program
 
     console.log(chalk.green(`\n✓ Linked to ${chalk.bold(project.name)} / ${chalk.bold(env.name)}`));
     console.log(chalk.gray('  Config saved to .cloak-env/config.json'));
+  });
+
+// ─── LINK (alias for init) ────────────────────────────────────────────────
+
+program
+  .command('link [target]')
+  .description('Link this directory to a CLOAK-ENV / Kekkai project and environment (alias for init)')
+  .option('--project <idOrSlugOrUrl>', 'Specify project by ID, slug, or dashboard URL')
+  .option('-e, --env <name>', 'Specify environment name directly (e.g. development, staging, production)')
+  .option('--force', 'Relink even if already configured')
+  .action(async (target, opts) => {
+    const initCmd = program.commands.find((c) => c.name() === 'init');
+    if (initCmd) {
+      if (typeof target === 'object' && target !== null && !opts) {
+        // @ts-ignore
+        await initCmd._actionHandler([target]);
+      } else {
+        // @ts-ignore
+        await initCmd._actionHandler([target, opts]);
+      }
+    }
   });
 
 // ─── PUSH ─────────────────────────────────────────────────────────────────
@@ -888,6 +1143,7 @@ program
   .option('--force', 'Bypass vault revision conflict check')
   .option('--yes', 'Skip confirmation prompt (ignored for protected environments)')
   .option('--confirm-env <name>', 'Confirm protected environment name')
+  .option('--password <password>', 'Account password for authorization (or set CLOAK_ENV_PASSWORD)')
   .action(async (opts) => {
     const token = requireToken();
     const local = requireLocalConfig();
@@ -991,6 +1247,19 @@ program
       confirmEnv: opts.confirmEnv,
     });
     if (!proceed) { console.log(chalk.gray('Push cancelled.')); return; }
+
+    if (opts.password) {
+      process.env.CLOAK_ENV_PASSWORD = opts.password;
+    }
+
+    // Step-up authentication: require account password before final addition to vault
+    const passwordOk = await verifyAccountPassword(
+      token,
+      `Enter account password to authorize push to ${targetEnv.name}: `
+    );
+    if (!passwordOk) {
+      process.exit(1);
+    }
 
     const changed = Object.fromEntries(
       toUpload.map((d: any) => [d.key, localSecrets[d.key]])
@@ -1330,6 +1599,7 @@ program
   .option('--stdin', 'Read secret value from standard input')
   .option('--from-file <path>', 'Read secret value from file (e.g. for multi-line PEM keys)')
   .option('--confirm-env <name>', 'Confirm protected environment name')
+  .option('--password <password>', 'Account password for authorization (or set CLOAK_ENV_PASSWORD)')
   .action(async (key, opts) => {
     const token = requireToken();
     const local = requireLocalConfig();
@@ -1362,6 +1632,18 @@ program
         confirmEnv: opts.confirmEnv,
       });
       if (!ok) return;
+
+      if (opts.password) {
+        process.env.CLOAK_ENV_PASSWORD = opts.password;
+      }
+
+      const passwordOk = await verifyAccountPassword(
+        token,
+        `Enter account password to authorize setting secret in ${targetEnv.name}: `
+      );
+      if (!passwordOk) {
+        process.exit(1);
+      }
     }
 
     const res = await apiFetch(
@@ -1654,6 +1936,15 @@ projectCmd
       console.error(chalk.red(`✗ Failed to delete project: ${err.error || res.statusText}`));
       process.exit(1);
     }
+
+    if (local && (local.projectId === targetId || local.projectName === targetName)) {
+      try {
+        if (fs.existsSync(LOCAL_CONFIG_FILE)) {
+          fs.unlinkSync(LOCAL_CONFIG_FILE);
+        }
+      } catch {}
+    }
+
     console.log(chalk.green(`✓ Project '${targetName}' deleted.`));
   });
 

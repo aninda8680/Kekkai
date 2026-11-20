@@ -10,7 +10,8 @@ import { writeAuditLog } from '../middleware/audit';
 
 const CreateProjectSchema = z.object({
   name: z.string().min(1).max(128),
-  slug: z.string().min(1).max(64).regex(/^[a-z0-9-]+$/, 'Slug must be lowercase with hyphens'),
+  slug: z.string().min(1).max(64).regex(/^[a-z0-9-]+$/, 'Slug must be lowercase with hyphens').optional(),
+  environments: z.array(z.string().min(1).max(64)).optional(),
 });
 
 const InviteMemberSchema = z.object({
@@ -54,10 +55,27 @@ export const createProject = async (req: AuthRequest, res: Response) => {
   const parsed = CreateProjectSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input', details: parsed.error.issues });
 
-  const { name, slug } = parsed.data;
+  const { name, environments } = parsed.data;
+  let slug = parsed.data.slug;
 
-  const existing = await prisma.project.findUnique({ where: { slug } });
-  if (existing) return res.status(409).json({ error: 'Slug already taken' });
+  if (!slug) {
+    slug = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!slug) slug = 'project';
+  }
+
+  let existing = await prisma.project.findUnique({ where: { slug } });
+  if (existing) {
+    if (parsed.data.slug) {
+      return res.status(409).json({ error: 'Slug already taken' });
+    }
+    slug = `${slug}-${Math.random().toString(36).substring(2, 6)}`;
+  }
+
+  const envList = environments && environments.length > 0
+    ? environments.map((e) => e.trim().toLowerCase()).filter(Boolean)
+    : ['development', 'staging', 'production'];
+
+  const uniqueEnvs = Array.from(new Set(envList));
 
   const project = await prisma.project.create({
     data: {
@@ -65,13 +83,22 @@ export const createProject = async (req: AuthRequest, res: Response) => {
       slug,
       ownerId: req.user!.id,
       environments: {
-        create: [{ name: 'development' }, { name: 'staging' }, { name: 'production' }],
+        create: uniqueEnvs.map((envName) => ({
+          name: envName,
+          protected: envName === 'production',
+        })),
       },
     },
     include: { environments: true },
   });
 
-  await writeAuditLog(req, { action: 'PROJECT_CREATED', resourceType: 'PROJECT', resourceId: project.id });
+  await writeAuditLog(req, {
+    action: 'PROJECT_CREATED',
+    resourceType: 'PROJECT',
+    resourceId: project.id,
+    projectId: project.id,
+    metadata: { name: project.name, slug: project.slug },
+  });
 
   return res.status(201).json(project);
 };
@@ -82,7 +109,7 @@ export const getProject = async (req: AuthRequest, res: Response) => {
   if (!membership.isMember) return res.status(403).json({ error: 'Access denied' });
 
   const project = await prisma.project.findUnique({
-    where: { id: projectId },
+    where: { id: membership.projectId },
     include: {
       environments: { include: { _count: { select: { secrets: true } } } },
       members: { include: { user: { select: { id: true, email: true, username: true } } } },
@@ -96,7 +123,12 @@ export const getProject = async (req: AuthRequest, res: Response) => {
     slug: project.slug,
     ownerId: project.ownerId,
     createdAt: project.createdAt,
-    environments: project.environments.map((e) => ({ id: e.id, name: e.name, secretCount: e._count.secrets })),
+    environments: project.environments.map((e) => ({
+      id: e.id,
+      name: e.name,
+      protected: e.protected,
+      secretCount: e._count.secrets,
+    })),
     members: project.members.map((m) => ({ userId: m.userId, role: m.role, user: m.user })),
     myRole: membership.role,
   });
@@ -104,27 +136,32 @@ export const getProject = async (req: AuthRequest, res: Response) => {
 
 export const updateProject = async (req: AuthRequest, res: Response) => {
   const { projectId } = req.params;
+  const project = await prisma.project.findFirst({
+    where: { OR: [{ id: projectId }, { slug: projectId }] },
+  });
+  if (!project) return res.status(404).json({ error: 'Project not found' });
+
+  const membership = await getProjectMembership(req.user!.id, project.id);
+  if (!membership.isMember || membership.role !== 'OWNER') {
+    return res.status(403).json({ error: 'Only the project OWNER can rename or modify the project' });
+  }
+
   const parsed = z.object({
     name: z.string().min(1).max(128).optional(),
     slug: z.string().min(1).max(64).regex(/^[a-z0-9-]+$/).optional(),
   }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input', details: parsed.error.issues });
 
-  const membership = await getProjectMembership(req.user!.id, projectId);
-  if (!membership.isMember || membership.role !== 'OWNER') {
-    return res.status(403).json({ error: 'Only the project OWNER can rename or modify the project' });
-  }
-
   const updated = await prisma.project.update({
-    where: { id: projectId },
+    where: { id: project.id },
     data: parsed.data,
   });
 
   await writeAuditLog(req, {
     action: 'PROJECT_UPDATED',
     resourceType: 'PROJECT',
-    resourceId: projectId,
-    projectId,
+    resourceId: project.id,
+    projectId: project.id,
     metadata: parsed.data,
   });
 
@@ -133,20 +170,23 @@ export const updateProject = async (req: AuthRequest, res: Response) => {
 
 export const deleteProject = async (req: AuthRequest, res: Response) => {
   const { projectId } = req.params;
-  const membership = await getProjectMembership(req.user!.id, projectId);
+  const project = await prisma.project.findFirst({
+    where: { OR: [{ id: projectId }, { slug: projectId }] },
+  });
+  if (!project) return res.status(404).json({ error: 'Project not found' });
+
+  const membership = await getProjectMembership(req.user!.id, project.id);
   if (!membership.isMember || membership.role !== 'OWNER') {
     return res.status(403).json({ error: 'Only the project OWNER can delete the project' });
   }
 
-  const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project) return res.status(404).json({ error: 'Project not found' });
-
-  await prisma.project.delete({ where: { id: projectId } });
+  await prisma.project.delete({ where: { id: project.id } });
 
   await writeAuditLog(req, {
     action: 'PROJECT_DELETED',
     resourceType: 'PROJECT',
-    resourceId: projectId,
+    resourceId: project.id,
+    projectId: project.id,
     metadata: { name: project.name, slug: project.slug },
   });
 
@@ -163,13 +203,16 @@ export const checkProjectAccess = async (req: AuthRequest, res: Response) => {
   });
   if (!project) return res.status(404).json({ error: 'Project not found' });
 
+  const host = (process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
   const membership = await getProjectMembership(user.id, project.id);
   if (membership.isMember) {
     return res.json({
       isMember: true,
       projectId: project.id,
       projectName: project.name,
+      projectSlug: project.slug,
       role: membership.role,
+      webUrl: `${host}/dashboard/projects/${project.id}`,
     });
   }
 
@@ -187,6 +230,8 @@ export const checkProjectAccess = async (req: AuthRequest, res: Response) => {
     hasPendingInvite: Boolean(invite),
     projectId: project.id,
     projectName: project.name,
+    projectSlug: project.slug,
+    webUrl: `${host}/dashboard/projects/${project.id}`,
   });
 };
 

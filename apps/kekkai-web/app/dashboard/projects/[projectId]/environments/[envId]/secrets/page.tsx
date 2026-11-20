@@ -10,6 +10,7 @@
 import React from "react";
 import Link from "next/link";
 import { getSecretsMetadata } from "@/app/actions";
+import { CopyCliButton } from "@/components/CopyCliButton";
 
 interface PageProps {
   params: Promise<{ envId: string; projectId: string }>;
@@ -20,7 +21,7 @@ export default async function SecretsPage({ params }: PageProps) {
   const { secrets, environmentName, projectName } = await getSecretsMetadata(projectId, envId);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="space-y-4">
       {/* Breadcrumb & Navigation */}
       <div className="flex items-center gap-2 font-mono text-xs text-text-secondary">
         <Link href={`/dashboard/projects/${projectId}`} className="hover:text-text-primary transition-colors">
@@ -168,26 +169,8 @@ function SecretRow({ secret, environmentName, projectId, envId }: {
   );
 }
 
-/**
- * "Copy CLI command" — copies `cloak-env get KEY --env ENV` to clipboard.
- */
-function CopyCliButton({ command, secretKey }: { command: string; secretKey: string }) {
-  return (
-    <button
-      id={`copy-cli-${secretKey}`}
-      data-command={command}
-      className="copy-cli-btn px-2.5 py-1 text-xs font-mono font-bold text-brand-dark bg-brand-soft hover:bg-brand-primary hover:text-white border border-brand-primary/20 pixel-corners transition-all flex items-center gap-1.5 cursor-pointer"
-      aria-label={`Copy CLI command to get ${secretKey}`}
-    >
-      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-      </svg>
-      Copy CLI cmd
-    </button>
-  );
-}
-
 function EmptySecretsState({ environmentName }: { environmentName: string }) {
+  const pushCommand = `cloak-env push --env ${environmentName}`;
   return (
     <div className="text-center py-16 border-brutal bg-bg-surface shadow-brutal pixel-corners p-8">
       <div className="w-12 h-12 bg-brand-soft text-brand-dark border border-brand-primary/30 flex items-center justify-center mx-auto mb-4 pixel-corners">
@@ -201,9 +184,12 @@ function EmptySecretsState({ environmentName }: { environmentName: string }) {
       <p className="text-xs font-mono text-text-secondary mb-4 max-w-md mx-auto">
         Push secrets directly from your local terminal vault into this environment:
       </p>
-      <code className="inline-block text-xs text-text-primary font-mono bg-bg-primary border border-border-primary px-4 py-2 pixel-corners">
-        cloak-env push --env {environmentName}
-      </code>
+      <div className="inline-flex items-center gap-2 bg-bg-primary border border-border-primary px-3 py-1.5 pixel-corners">
+        <code className="text-xs text-text-primary font-mono select-all">
+          {pushCommand}
+        </code>
+        <CopyCliButton command={pushCommand} label="Copy CLI cmd" />
+      </div>
     </div>
   );
 }

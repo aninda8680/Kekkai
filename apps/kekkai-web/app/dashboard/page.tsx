@@ -8,6 +8,7 @@ import Link from "next/link";
 import React from "react";
 import { getProjects, getMyPendingInvites } from "../actions";
 import { PendingInvitesBanner } from "./PendingInvitesBanner";
+import { CopyCliButton } from "@/components/CopyCliButton";
 
 export default async function DashboardPage() {
   const [projects, myInvites] = await Promise.all([
@@ -73,9 +74,12 @@ export default async function DashboardPage() {
                 Values decrypt only in terminal. Decrypt directly using:
               </p>
             </div>
-            <code className="text-[11px] text-brand-dark font-mono bg-bg-secondary border border-border-primary px-3 py-1.5 shrink-0 select-all">
-              cloak-env get KEY_NAME
-            </code>
+            <div className="flex items-center gap-2 shrink-0">
+              <code className="text-[11px] text-brand-dark font-mono bg-bg-secondary border border-border-primary px-3 py-1.5 select-all">
+                cloak-env get KEY_NAME
+              </code>
+              <CopyCliButton command="cloak-env get KEY_NAME" label="Copy" variant="compact" />
+            </div>
           </div>
         </>
       )}

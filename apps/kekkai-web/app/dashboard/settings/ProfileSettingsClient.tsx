@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { updateProfile, changePassword, revokeWebSession, revokeCliDevice } from '@/app/actions';
 import { TypedConfirmationModal } from '@/components/TypedConfirmationModal';
 import { ThemeToggle, setAppTheme, getAppTheme } from '@/components/ThemeToggle';
+import { copyToClipboard as copyUtil } from '@/components/copy-utils';
 
 interface UserData {
   id: string;
@@ -87,10 +88,12 @@ export function ProfileSettingsClient({
   // Clipboard copy state
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const copyToClipboard = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2000);
+  const copyToClipboard = async (text: string, key: string) => {
+    const success = await copyUtil(text);
+    if (success) {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    }
   };
 
   // 30-day username change limit calculation
