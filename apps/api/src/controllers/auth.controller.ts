@@ -28,6 +28,11 @@ import {
   hashToken,
 } from '../auth/tokens';
 import { AuthRequest } from '../middleware/auth';
+import {
+  writeAuditEventForUser,
+  writeAuditEventForUserAsync,
+  writeAuditLog,
+} from '../middleware/audit';
 import crypto from 'node:crypto';
 
 const REFRESH_COOKIE = 'cloak-env_refresh';
@@ -216,20 +221,18 @@ export const login = async (req: Request, res: Response) => {
     },
   });
 
-  const accessToken = generateAccessToken(user.id, 'web', { sessionId: webSession.id });
+  const accessToken = generateAccessToken(user.id, 'web', { sessionId: webSession.id }, user.role);
 
-  await prisma.auditLog.create({
-    data: { userId: user.id, action: 'USER_LOGIN', ipAddress: req.socket?.remoteAddress },
-  });
+  await writeAuditEventForUser(user.id, req, { action: 'USER_LOGIN' });
 
   res.cookie(REFRESH_COOKIE, raw, COOKIE_OPTS(isProduction));
-  return res.json({ user: { id: user.id, email: user.email, username: user.username }, accessToken });
+  return res.json({ user: { id: user.id, email: user.email, username: user.username, role: user.role }, accessToken });
 };
 
 // ─── Refresh (rotation + reuse detection) ────────────────────────────────
 
 export const refresh = async (req: Request, res: Response) => {
-  const raw = req.cookies[REFRESH_COOKIE] || req.body.refreshToken;
+  const raw = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken;
   if (!raw) return res.status(401).json({ error: 'No refresh token' });
 
   const hash = hashToken(raw);
@@ -239,94 +242,81 @@ export const refresh = async (req: Request, res: Response) => {
     return res.status(401).json({ error: 'Invalid or expired refresh token' });
   }
 
-  if (stored.used) {
-    // Reuse detected — revoke entire family
-    await prisma.refreshToken.updateMany({
-      where: { familyId: stored.familyId },
-      data: { used: true },
-    });
-    process.stderr.write(
-      `[SECURITY] Refresh token reuse — family ${stored.familyId} fully revoked\n`
-    );
-    // Audit log for reuse detection (non-blocking — fire and forget)
-    prisma.auditLog.create({
-      data: {
-        userId: stored.userId,
-        action: 'CLI_REFRESH_TOKEN_REUSE_DETECTED',
-        metadata: JSON.stringify({ familyId: stored.familyId }),
-      },
-    }).catch(() => {});
-    return res.status(401).json({ error: 'Your CLOAK-ENV session was revoked. Please run: cloak-env auth login' });
-  }
-
-  await prisma.refreshToken.update({ where: { id: stored.id }, data: { used: true } });
-
   const { raw: newRaw, hash: newHash } = generateOpaqueRefreshToken();
-  const tokenType = stored.tokenType as 'web' | 'cli' | 'service';
-  // tokenType NEVER from client input — always from the stored DB record
-  await prisma.refreshToken.create({
-    data: {
-      tokenHash: newHash,
-      userId: stored.userId,
-      familyId: stored.familyId,
-      tokenType,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    },
-  });
+  const tokenType = stored.tokenType;
+  if (tokenType !== 'web' && tokenType !== 'cli') return res.status(401).json({ error: 'Invalid refresh token type' });
 
-  let tokenContext: { sessionId?: string; deviceId?: string } | undefined;
+  const revokeFamily = async () => {
+    await prisma.$transaction(async (tx) => {
+      const family = await tx.refreshToken.findMany({ where: { familyId: stored.familyId }, select: { tokenHash: true } });
+      await tx.refreshToken.updateMany({ where: { familyId: stored.familyId }, data: { used: true } });
+      await tx.cliDevice.updateMany({ where: { familyId: stored.familyId }, data: { revoked: true } });
+      await tx.webSession.deleteMany({ where: { sessionToken: { in: family.map((item) => item.tokenHash) } } });
+    });
+  };
 
-  if (tokenType === 'cli') {
-    const device = await prisma.cliDevice.findFirst({
-      where: { familyId: stored.familyId, revoked: false },
-    });
-    if (!device) {
-      return res.status(401).json({ error: 'Device has been revoked' });
-    }
-    tokenContext = { deviceId: device.id };
-    await prisma.cliDevice.update({
-      where: { id: device.id },
-      data: {
-        lastUsedAt: new Date(),
-        lastIp: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
-      },
-    });
-  } else if (tokenType === 'web') {
-    const session = await prisma.webSession.findFirst({
-      where: { sessionToken: hash, expiresAt: { gt: new Date() } },
-    });
-    if (session) {
-      tokenContext = { sessionId: session.id };
-      await prisma.webSession.update({
-        where: { id: session.id },
-        data: {
-          sessionToken: hashToken(newRaw),
-          lastUsedAt: new Date(),
-          ipAddress: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
-        },
-      });
-    }
+  if (stored.used) {
+    await revokeFamily();
+    return res.status(401).json({ error: 'Refresh token reuse detected; session revoked' });
   }
+
+  let tokenContext: { sessionId?: string; deviceId?: string };
+  try {
+    tokenContext = await prisma.$transaction(async (tx) => {
+      const consumed = await tx.refreshToken.updateMany({
+        where: { id: stored.id, used: false, expiresAt: { gt: new Date() } },
+        data: { used: true },
+      });
+      if (consumed.count !== 1) throw new Error('REFRESH_REPLAY');
+
+      let context: { sessionId?: string; deviceId?: string };
+      if (tokenType === 'cli') {
+        const device = await tx.cliDevice.findFirst({ where: { familyId: stored.familyId, userId: stored.userId, revoked: false } });
+        if (!device) throw new Error('REFRESH_CONTEXT_REVOKED');
+        context = { deviceId: device.id };
+        await tx.cliDevice.update({ where: { id: device.id }, data: { lastUsedAt: new Date() } });
+      } else {
+        const session = await tx.webSession.findFirst({ where: { sessionToken: hash, userId: stored.userId, expiresAt: { gt: new Date() } } });
+        if (!session) throw new Error('REFRESH_CONTEXT_REVOKED');
+        context = { sessionId: session.id };
+        await tx.webSession.update({ where: { id: session.id }, data: { sessionToken: newHash, lastUsedAt: new Date() } });
+      }
+      await tx.refreshToken.create({ data: {
+        tokenHash: newHash, userId: stored.userId, familyId: stored.familyId, tokenType,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      } });
+      return context;
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === 'REFRESH_REPLAY') {
+      await revokeFamily();
+    }
+    return res.status(401).json({ error: 'Invalid or revoked refresh session' });
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: stored.userId },
+    select: { role: true },
+  });
 
   const accessToken = generateAccessToken(
     stored.userId,
-    tokenType === 'service' ? 'cli' : tokenType,
-    tokenContext
+    tokenType,
+    tokenContext,
+    user?.role || 'USER'
   );
   res.cookie(REFRESH_COOKIE, newRaw, COOKIE_OPTS(isProduction));
 
   // Audit CLI token refresh (non-blocking)
   if (tokenType === 'cli') {
-    prisma.auditLog.create({
-      data: { userId: stored.userId, action: 'CLI_TOKEN_REFRESHED' },
-    }).catch(() => {});
+    writeAuditEventForUserAsync(stored.userId, req, { action: 'CLI_TOKEN_REFRESHED' });
   }
 
   return res.json({
     accessToken,
     refreshToken: newRaw,
-    expires_in: null,
-    expiresIn: null,
+    expires_in: 900,
+    expiresIn: 900,
   });
 };
 
@@ -386,9 +376,7 @@ export const deviceCodePoll = async (req: Request, res: Response) => {
   if (record.expiresAt < new Date()) {
     // Emit expiry audit log (non-blocking — best effort, no userId on expired)
     if (record.userId) {
-      prisma.auditLog.create({
-        data: { userId: record.userId, action: 'CLI_LOGIN_EXPIRED', ipAddress: record.requestIp ?? undefined },
-      }).catch(() => {});
+      writeAuditEventForUserAsync(record.userId, req, { action: 'CLI_LOGIN_EXPIRED' });
     }
     return res.status(400).json({ status: 'expired', error: 'Device code expired. Run `cloak-env auth login` to try again.' });
   }
@@ -402,74 +390,75 @@ export const deviceCodePoll = async (req: Request, res: Response) => {
     }
   }
 
-  // Update lastPolledAt (non-blocking — fire and forget for perf)
-  prisma.deviceCode.update({
-    where: { id: record.id },
+  // Atomically enforce the polling interval across concurrent requests.
+  const polled = await prisma.deviceCode.updateMany({
+    where: { id: record.id, burned: false, expiresAt: { gt: new Date() },
+      OR: [{ lastPolledAt: null }, { lastPolledAt: { lt: new Date(Date.now() - POLL_MIN_INTERVAL_MS) } }] },
     data: { lastPolledAt: new Date() },
-  }).catch(() => {});
+  });
+  if (polled.count !== 1) return res.status(200).json({ status: 'slow_down', interval: 5 });
 
   if (!record.approved || !record.userId) return res.status(202).json({ status: 'pending' });
 
-  // ── Atomically consume the device code to prevent concurrent double-issuance ──
-  // Use updateMany with a WHERE burned=false guard; if 0 rows affected, another request won
-  const { count } = await prisma.deviceCode.updateMany({
-    where: { id: record.id, burned: false, approved: true },
-    data: { burned: true },
-  });
+  // Burning the code, persisting both credentials, and recording issuance must
+  // commit together. A failed write leaves the approved code available to retry.
+  let issued: { accessToken: string; refreshToken: string } | null;
+  try {
+    issued = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.deviceCode.updateMany({
+        where: { id: record.id, burned: false, approved: true, expiresAt: { gt: new Date() } },
+        data: { burned: true },
+      });
+      if (count !== 1) return null;
 
-  if (count === 0) {
-    // Race condition: already consumed by a concurrent poll
-    return res.status(400).json({ error: 'Device code already consumed' });
+      const { raw, hash } = generateOpaqueRefreshToken();
+      const familyId = generateFamilyId();
+      const deviceId = crypto.randomUUID();
+      const accessToken = generateAccessToken(record.userId!, 'cli', { deviceId });
+      await tx.refreshToken.create({
+        data: {
+          tokenHash: hash,
+          userId: record.userId!,
+          familyId,
+          tokenType: 'cli',
+          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        },
+      });
+      await tx.cliDevice.create({
+        data: {
+          id: deviceId,
+          userId: record.userId!,
+          name: record.requestDevice || 'Unknown device',
+          deviceCodeId: record.id,
+          tokenHash: hashToken(accessToken),
+          familyId,
+          lastIp: record.requestIp,
+        },
+      });
+      await writeAuditEventForUser(
+        record.userId!,
+        req,
+        {
+          action: 'CLI_LOGIN_COMPLETED',
+          metadata: { device: record.requestDevice, os: record.requestOs },
+        },
+        tx
+      );
+      return { accessToken, refreshToken: raw };
+    });
+  } catch {
+    return res.status(503).json({ error: 'Device authorization temporarily unavailable' });
   }
-
-  // Issue CLI token
-  const { raw, hash } = generateOpaqueRefreshToken();
-  const familyId = generateFamilyId();
-
-  await prisma.refreshToken.create({
-    data: {
-      tokenHash: hash,
-      userId: record.userId,
-      familyId,
-      tokenType: 'cli',
-      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-    },
-  });
-
-  // Create CliDevice record with explicit deviceId for immediate revocation tracking
-  const deviceId = crypto.randomUUID();
-  const accessToken = generateAccessToken(record.userId, 'cli', { deviceId });
-  const cliTokenHash = hashToken(accessToken);
-
-  await prisma.cliDevice.create({
-    data: {
-      id: deviceId,
-      userId: record.userId,
-      name: record.requestDevice || 'Unknown device',
-      deviceCodeId: record.id,
-      tokenHash: cliTokenHash,
-      familyId,
-      lastIp: record.requestIp,
-    },
-  });
-
-  await prisma.auditLog.create({
-    data: {
-      userId: record.userId,
-      action: 'CLI_LOGIN_COMPLETED',
-      ipAddress: record.requestIp ?? undefined,
-      metadata: JSON.stringify({ device: record.requestDevice, os: record.requestOs }),
-    },
-  });
+  if (!issued) return res.status(400).json({ error: 'Device code already consumed' });
 
   return res.json({
     status: 'authorized',
-    access_token: accessToken,
-    refresh_token: raw,
-    expires_in: null, // Persistent CLI token (never expires on device)
+    access_token: issued.accessToken,
+    refresh_token: issued.refreshToken,
+    expires_in: 900,
     // Legacy fields for backward compat
-    accessToken,
-    refreshToken: raw,
+    accessToken: issued.accessToken,
+    refreshToken: issued.refreshToken,
   });
 };
 
@@ -516,8 +505,8 @@ export const deviceCodeApprove = async (req: AuthRequest, res: Response) => {
   // (This branch is the happy path — no wrong userCode here. Bad userCode attempts are
   //  counted separately below in the not-found branch.)
 
-  await prisma.deviceCode.update({
-    where: { id: record.id },
+  const approval = await prisma.deviceCode.updateMany({
+    where: { id: record.id, approved: false, burned: false, expiresAt: { gt: new Date() } },
     data: {
       approved: true,
       userId,
@@ -525,14 +514,11 @@ export const deviceCodeApprove = async (req: AuthRequest, res: Response) => {
       stepUpType: 'password',
     },
   });
+  if (approval.count !== 1) return res.status(409).json({ error: 'Device code already approved or expired' });
 
-  await prisma.auditLog.create({
-    data: {
-      userId,
-      action: 'CLI_LOGIN_APPROVED',
-      ipAddress: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
-      metadata: JSON.stringify({ requestIp: record.requestIp, requestDevice: record.requestDevice }),
-    },
+  await writeAuditLog(req, {
+    action: 'CLI_LOGIN_APPROVED',
+    metadata: { requestIp: record.requestIp, requestDevice: record.requestDevice },
   });
 
   const effectiveUsername = user.username || user.email.split('@')[0];
@@ -578,7 +564,7 @@ export const logout = async (req: Request, res: Response) => {
 export const getMe = async (req: AuthRequest, res: Response) => {
   let user = await prisma.user.findUnique({
     where: { id: req.user!.id },
-    select: { id: true, email: true, username: true, usernameChangedAt: true, emailVerified: true, totpEnabled: true, createdAt: true },
+    select: { id: true, email: true, username: true, role: true, usernameChangedAt: true, emailVerified: true, totpEnabled: true, createdAt: true },
   });
   if (!user) return res.status(404).json({ error: 'User not found' });
   if (!user.username) {
@@ -587,7 +573,7 @@ export const getMe = async (req: AuthRequest, res: Response) => {
       user = await prisma.user.update({
         where: { id: user.id },
         data: { username: fallbackUsername },
-        select: { id: true, email: true, username: true, usernameChangedAt: true, emailVerified: true, totpEnabled: true, createdAt: true },
+        select: { id: true, email: true, username: true, role: true, usernameChangedAt: true, emailVerified: true, totpEnabled: true, createdAt: true },
       });
     } catch {
       user = { ...user, username: fallbackUsername };
@@ -724,23 +710,11 @@ export const verifyPasswordHandler = async (req: AuthRequest, res: Response) => 
 
   const valid = await verifyPassword(user.passwordHash, password);
   if (!valid) {
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'PASSWORD_VERIFICATION_FAILED',
-        ipAddress: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
-      },
-    }).catch(() => {});
+    writeAuditLog(req, { action: 'PASSWORD_VERIFICATION_FAILED' });
     return res.status(401).json({ error: 'Incorrect account password' });
   }
 
-  await prisma.auditLog.create({
-    data: {
-      userId,
-      action: 'PASSWORD_VERIFICATION_SUCCESS',
-      ipAddress: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress,
-    },
-  }).catch(() => {});
+  writeAuditLog(req, { action: 'PASSWORD_VERIFICATION_SUCCESS' });
 
   return res.json({ ok: true, message: 'Password verified successfully' });
 };

@@ -1,7 +1,15 @@
 {
   "name": "cloak-env",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "CLOAK-ENV CLI — Secure developer secret vault",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "bin": {
     "cloak-env": "dist/index.js",
     "kekkai": "dist/index.js"
@@ -9,22 +17,19 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "clean": "rm -rf dist",
-    "prepublishOnly": "npm run build"
+    "clean": "node -e \"const fs=require('node:fs'); fs.rmSync('dist',{recursive:true,force:true}); fs.rmSync('tsconfig.tsbuildinfo',{force:true});\"",
+    "test": "node --test __tests__/cli-help-and-flags.test.mjs __tests__/cli-cross-platform.test.mjs",
+    "prepublishOnly": "npm run clean && npm run build"
   },
   "files": [
     "dist"
   ],
   "dependencies": {
-    "cloak-env-shared": "*",
     "chalk": "^5.6.2",
     "cli-table3": "^0.6.5",
     "commander": "^12.1.0",
-    "dotenv": "^16.4.5",
-    "ioredis": "^6.0.0",
     "keytar": "^7.9.0",
-    "ora": "^8.2.0",
-    "rate-limit-redis": "^6.0.1"
+    "ora": "^8.2.0"
   },
   "devDependencies": {
     "@types/node": "^20.12.7"

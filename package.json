@@ -11,7 +11,8 @@
     "build": "npm run build --workspaces --if-present",
     "publish:cli": "npm publish -w cloak-env",
     "dev": "concurrently \"npm run dev -w @cloak-env/api\" \"npm run dev -w cloak-env-web\"",
-    "dev:all": "docker-compose up -d --wait && npx prisma generate && npx prisma db push --accept-data-loss && npm run dev",
+    "dev:all": "node scripts/check-local-db.mjs && docker-compose up -d --wait && npx prisma generate && npx prisma migrate deploy --schema=prisma/schema.prisma && npm run dev",
+    "db:migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "audit:verify": "npx tsx scripts/verify-audit-chain.ts",
@@ -19,12 +20,11 @@
   },
   "devDependencies": {
     "concurrently": "^9.2.4",
-    "prisma": "^7.10.0",
+    "prisma": "^7.10.1",
     "typescript": "^5.4.5"
   },
   "dependencies": {
-    "@neon/config": "^1.8.3",
-    "@neon/env": "^1.4.8",
-    "@prisma/client": "^7.10.0"
+    "@neon/config": "^1.14.8",
+    "@prisma/client": "^7.10.1"
   }
 }

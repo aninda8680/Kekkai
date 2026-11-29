@@ -63,19 +63,20 @@ async function rewrapKeks() {
       dek = unwrapDek(project.wrappedDek, project.id, currentVersion);
       const newWrappedDek = wrapDek(dek, project.id, targetVersion);
 
-      await prisma.project.update({
-        where: { id: project.id },
+      const updated = await prisma.project.updateMany({
+        where: { id: project.id, wrappedDek: project.wrappedDek, kekVersion: currentVersion },
         data: {
           wrappedDek: newWrappedDek,
           kekVersion: targetVersion,
         },
       });
+      if (updated.count !== 1) throw new Error('Project KEK state changed during re-wrap');
 
       rewrapped++;
       console.log(`[kek:rewrap] Successfully re-wrapped project '${project.name}' (${project.id}) from ${currentVersion} -> ${targetVersion}`);
     } catch (err: any) {
       failed++;
-      console.error(`[kek:rewrap] Failed to re-wrap project '${project.name}' (${project.id}): ${err.message}`);
+      console.error(`[kek:rewrap] Failed to re-wrap project (${project.id}); state left unchanged by this attempt`);
     } finally {
       if (dek) {
         dek.fill(0); // Best-effort in-memory zeroing

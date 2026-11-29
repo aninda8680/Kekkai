@@ -13,6 +13,7 @@
  *  1. writeAuditLog           — fire-and-forget. Use for non-sensitive metadata reads.
  *  2. writeAuditLogTransactional — awaited, throws on failure. Mandatory for all plaintext access (/sync/pull, /reveal, etc.).
  */
+import { Request } from 'express';
 import prisma from '../db/prisma';
 import { AuthRequest } from './auth';
 import crypto from 'node:crypto';
@@ -86,10 +87,11 @@ export function computeAuditRowHash(
 }
 
 async function createAuditRow(req: AuthRequest, payload: AuditPayload, externalTx?: any): Promise<void> {
-  if (!req.user?.id) return; // no user context — skip silently
+  if (!req.user?.id) throw new Error('Audit actor required');
 
   const chainScope = payload.projectId ? `project:${payload.projectId}` : 'global';
-  const hmacKey = process.env.AUDIT_HMAC_KEY || process.env.MASTER_KEK || 'default-audit-hmac-key';
+  const hmacKey = process.env.AUDIT_HMAC_KEY || (process.env.NODE_ENV !== 'production' ? process.env.MASTER_KEK : undefined);
+  if (!hmacKey || hmacKey.length < 32) throw new Error('Audit HMAC key is not configured');
 
   const executeWithTx = async (tx: any) => {
     // 1. DB-Level Serialization via PostgreSQL transaction advisory lock on chainScope
@@ -140,7 +142,7 @@ async function createAuditRow(req: AuthRequest, payload: AuditPayload, externalT
         actorRef,
         chainScope,
         hashVersion: 2,
-        keyVersion: 'v1',
+        keyVersion: process.env.AUDIT_HMAC_KEY_VERSION || 'v1',
         action: payload.action,
         resourceType: payload.resourceType,
         resourceId: payload.resourceId,
@@ -184,6 +186,32 @@ export function writeAuditLog(req: AuthRequest, payload: AuditPayload): void {
  */
 export async function writeAuditLogTransactional(req: AuthRequest, payload: AuditPayload, tx?: any): Promise<void> {
   await createAuditRow(req, payload, tx);
+}
+
+/**
+ * Chained audit write for auth/system routes where req.user is not yet populated
+ * (e.g. login, refresh, device-code poll) or where an explicit actor userId is known.
+ */
+export async function writeAuditEventForUser(
+  userId: string,
+  req: Request,
+  payload: AuditPayload,
+  tx?: any
+): Promise<void> {
+  const actorReq = Object.assign(Object.create(Object.getPrototypeOf(req)), req, {
+    user: { id: userId, tokenType: 'web' as const },
+  }) as AuthRequest;
+  await createAuditRow(actorReq, payload, tx);
+}
+
+export function writeAuditEventForUserAsync(
+  userId: string,
+  req: Request,
+  payload: AuditPayload
+): void {
+  writeAuditEventForUser(userId, req, payload).catch((err) => {
+    console.error('[audit] fire-and-forget user event failed', payload.action, err?.message);
+  });
 }
 
 /** Express middleware — attaches audit helper to req for use in controllers. */

@@ -12,6 +12,7 @@ model User {
   id                    String          @id @default(uuid())
   email                 String          @unique
   username              String?         @unique
+  role                  String          @default("USER") // "USER" | "SUPERADMIN"
   usernameChangedAt     DateTime?
   passwordHash          String
   emailVerified         Boolean         @default(false)

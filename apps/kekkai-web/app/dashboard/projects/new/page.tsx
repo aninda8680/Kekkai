@@ -130,22 +130,7 @@ export default function NewProjectPage() {
         </span>
       </div>
 
-      <div className="border-brutal bg-bg-surface shadow-brutal overflow-hidden pixel-corners">
-        {/* Terminal Title Bar */}
-        <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center justify-between px-4">
-          <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary" />
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary" />
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary" />
-            <span className="font-mono text-[11px] text-text-muted ml-2">
-              kekkai // create-vault
-            </span>
-          </div>
-          <span className="font-mono text-[10px] text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase font-bold">
-            NEW VAULT
-          </span>
-        </div>
-
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
         {/* Header */}
         <div className="p-5 md:p-6 lg:p-7 border-b border-border-primary bg-bg-secondary/30">
           <div className="font-mono text-[10px] font-bold text-brand-dark bg-brand-soft uppercase tracking-widest mb-1.5 border border-brand-primary/20 px-2 py-0.5 inline-flex items-center gap-1.5">
@@ -222,7 +207,7 @@ export default function NewProjectPage() {
                     />
                   ) : (
                     <div className="font-mono text-xs text-text-primary flex items-center gap-1.5 truncate">
-                      <span className="text-text-muted">kekkai.vault /</span>
+                      <span className="text-text-muted">cloak.vault /</span>
                       <span className="font-bold text-brand-dark bg-brand-soft/60 px-1.5 py-0.5 border border-brand-primary/20 truncate">
                         {computedSlug || "your-project-slug"}
                       </span>

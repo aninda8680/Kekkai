@@ -5,7 +5,7 @@
  *
  * Security design:
  *  - Login uses device-code flow — the CLI process NEVER handles a raw password
- *  - Config stored at ~/.cloak-env/config.json (chmod 0600)
+ *  - Non-secret config stored at ~/.cloak-env/config.json; tokens use the OS keychain or restricted fallback
  *  - All destructive operations require confirmation unless --yes
  *  - .gitignore checked before writing .env
  *  - Every secret access is audit-logged server-side
@@ -19,7 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
-import { execSync, spawn } from 'node:child_process';
+import { execSync, execFileSync, spawn } from 'node:child_process';
+import { getAccessToken, getRefreshToken, storeAccessToken, storeRefreshToken, clearCredentials } from './credentials.js';
 
 // ─── Configuration ─────────────────────────────────────────────────────────
 
@@ -127,7 +128,19 @@ function loadGlobalConfig(): GlobalConfig {
 
 function saveGlobalConfig(config: GlobalConfig): void {
   ensureConfigDir();
-  fs.writeFileSync(GLOBAL_CONFIG_PATH, JSON.stringify(config, null, 2), { mode: 0o600 });
+  const { accessToken: _accessToken, refreshToken: _refreshToken, ...publicConfig } = config;
+  fs.writeFileSync(GLOBAL_CONFIG_PATH, JSON.stringify(publicConfig, null, 2), { mode: 0o600 });
+  globalConfigCache = config;
+}
+
+async function initializeCredentials(): Promise<void> {
+  const config = loadGlobalConfig();
+  // Migrate older CLI installations only after both credentials are stored securely.
+  if (config.accessToken) await storeAccessToken(config.accessToken);
+  if (config.refreshToken) await storeRefreshToken(config.refreshToken);
+  if (config.accessToken || config.refreshToken) saveGlobalConfig(config);
+  config.accessToken = await getAccessToken() ?? undefined;
+  config.refreshToken = await getRefreshToken() ?? undefined;
   globalConfigCache = config;
 }
 
@@ -255,6 +268,58 @@ function compareSecrets(
 
 // ─── API Helpers ───────────────────────────────────────────────────────────
 
+let inflightRefresh: Promise<{ ok: boolean; accessToken?: string; clearLocal?: boolean }> | null = null;
+
+async function refreshSessionToken(): Promise<{ ok: boolean; accessToken?: string; clearLocal?: boolean }> {
+  if (inflightRefresh) return inflightRefresh;
+  inflightRefresh = (async () => {
+    const config = loadGlobalConfig();
+    if (!config.refreshToken) return { ok: false, clearLocal: false };
+
+    let refreshRes: Response;
+    try {
+      refreshRes = await fetch(`${getApiUrl()}/oauth/token/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: config.refreshToken }),
+      });
+    } catch {
+      // Transient network interruption: preserve existing local credentials
+      return { ok: false, clearLocal: false };
+    }
+
+    if (refreshRes.status === 401 || refreshRes.status === 403) {
+      await clearCredentials();
+      config.accessToken = undefined;
+      config.refreshToken = undefined;
+      delete config.expiresAt;
+      saveGlobalConfig(config);
+      return { ok: false, clearLocal: true };
+    }
+
+    if (!refreshRes.ok) {
+      // 5xx or transient server error: preserve local credentials
+      return { ok: false, clearLocal: false };
+    }
+
+    const refreshData = await refreshRes.json().catch(() => null);
+    if (!refreshData?.accessToken) {
+      return { ok: false, clearLocal: false };
+    }
+
+    await storeAccessToken(refreshData.accessToken);
+    if (refreshData.refreshToken) await storeRefreshToken(refreshData.refreshToken);
+    config.accessToken = refreshData.accessToken;
+    if (refreshData.refreshToken) config.refreshToken = refreshData.refreshToken;
+    delete config.expiresAt;
+    saveGlobalConfig(config);
+    return { ok: true, accessToken: refreshData.accessToken };
+  })().finally(() => {
+    inflightRefresh = null;
+  });
+  return inflightRefresh;
+}
+
 async function apiFetch(
   endpoint: string,
   options: RequestInit = {},
@@ -270,32 +335,10 @@ async function apiFetch(
   // Auto-refresh on 401 (once), unless using a static service token override
   const isStaticToken = !!(process.env.CLOAK_ENV_TOKEN || process.env.GHOST_ENV_TOKEN);
   if (res.status === 401 && token && !isStaticToken) {
-    const config = loadGlobalConfig();
-    if (config.refreshToken) {
-      // Use the new /oauth/token/refresh endpoint; fall back to legacy /api/auth/refresh
-      const refreshRes = await fetch(`${getApiUrl()}/oauth/token/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: config.refreshToken }),
-      }).catch(() => null);
-
-      const refreshData = refreshRes?.ok ? await refreshRes.json().catch(() => null) : null;
-
-      if (refreshData?.accessToken) {
-        config.accessToken = refreshData.accessToken;
-        if (refreshData.refreshToken) config.refreshToken = refreshData.refreshToken;
-        delete config.expiresAt; // Persistent CLI token
-        saveGlobalConfig(config);
-        // Retry original request with new token
-        headers['Authorization'] = `Bearer ${refreshData.accessToken}`;
-        res = await fetch(`${getApiUrl()}${endpoint}`, { ...options, headers });
-      } else {
-        // Refresh failed — clear stale credentials to force re-login
-        config.accessToken = undefined;
-        config.refreshToken = undefined;
-        delete config.expiresAt;
-        saveGlobalConfig(config);
-      }
+    const refreshed = await refreshSessionToken();
+    if (refreshed.ok && refreshed.accessToken) {
+      headers['Authorization'] = `Bearer ${refreshed.accessToken}`;
+      res = await fetch(`${getApiUrl()}${endpoint}`, { ...options, headers });
     }
   }
 
@@ -340,15 +383,11 @@ function parseEnvFile(filePath: string): Record<string, string> {
 }
 
 function secureFilePermissions(filePath: string): void {
-  try {
-    if (process.platform === 'win32') {
-      const username = os.userInfo().username;
-      execSync(`icacls "${filePath}" /inheritance:r /grant:r "${username}:(R,W)"`, { stdio: 'ignore' });
-    } else {
-      fs.chmodSync(filePath, 0o600);
-    }
-  } catch {
-    // Best effort
+  if (process.platform === 'win32') {
+    const username = os.userInfo().username;
+    execFileSync('icacls', [filePath, '/inheritance:r', '/grant:r', `${username}:(R,W)`], { stdio: 'ignore' });
+  } else {
+    fs.chmodSync(filePath, 0o600);
   }
 }
 
@@ -376,8 +415,33 @@ function copyToClipboard(text: string): void {
 
 function writeEnvFile(filePath: string, secrets: Record<string, string>): void {
   const lines = Object.entries(secrets).map(([k, v]) => `${k}=${v}`);
-  fs.writeFileSync(filePath, lines.join('\n') + '\n', { mode: 0o600 });
+  if (!fs.existsSync(filePath)) {
+    const fd = fs.openSync(filePath, 'wx', 0o600);
+    try {
+      secureFilePermissions(filePath);
+      fs.writeFileSync(fd, lines.join('\n') + '\n');
+    } finally { fs.closeSync(fd); }
+  } else {
+    secureFilePermissions(filePath);
+    fs.writeFileSync(filePath, lines.join('\n') + '\n', { mode: 0o600 });
+  }
+}
+
+function backupEnvFile(filePath: string): string {
+  const backupPath = `${filePath}.bak`;
   secureFilePermissions(filePath);
+  const bytes = fs.readFileSync(filePath);
+  if (!fs.existsSync(backupPath)) {
+    const fd = fs.openSync(backupPath, 'wx', 0o600);
+    try {
+      secureFilePermissions(backupPath);
+      fs.writeFileSync(fd, bytes);
+    } finally { fs.closeSync(fd); }
+  } else {
+    secureFilePermissions(backupPath);
+    fs.writeFileSync(backupPath, bytes, { mode: 0o600 });
+  }
+  return backupPath;
 }
 
 async function prompt(question: string): Promise<string> {
@@ -541,10 +605,19 @@ async function confirmActionWithEnv(opts: {
 
 const program = new Command();
 
+const cliPackageVersion = (() => {
+  try {
+    const pkgPath = path.resolve(__dirname, '..', 'package.json');
+    return (JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string }).version || '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+})();
+
 program
   .name('cloak-env')
   .description(chalk.bold('CLOAK-ENV') + ' — Secure developer secret vault')
-  .version('1.0.0');
+  .version(cliPackageVersion);
 
 // ─── AUTH COMMAND GROUP ────────────────────────────────────────────────────
 
@@ -694,11 +767,13 @@ async function runAuthLogin(opts: {
       config.host         = sessionHost || config.host || DEFAULT_HOST;
       config.accessToken  = accessToken;
       config.refreshToken = refreshToken;
-      delete config.expiresAt; // Persistent CLI credentials — stored indefinitely on device like GitHub CLI
+      delete config.expiresAt; // Access JWT expires; refresh credential is stored separately.
       if (userEmail || username) config.user = { id: userId, email: userEmail, username };
       if (username) config.username = username;
       if (userEmail) config.email = userEmail;  // legacy compat
       if (config.apiUrl && config.host) delete config.apiUrl;  // migrate legacy field
+      await storeAccessToken(accessToken);
+      await storeRefreshToken(refreshToken);
       saveGlobalConfig(config);
 
       pollSpinner.succeed(chalk.green('✓ Authentication successful.'));
@@ -820,6 +895,7 @@ async function runAuthLogout() {
 
   // 2. Clear all local credentials and user data
   // Do NOT preserve the host — a stale --local host would break the next login
+  await clearCredentials();
   saveGlobalConfig({});
 
   console.log(chalk.green('✓ Logged out successfully.'));
@@ -1174,32 +1250,24 @@ program
       return;
     }
 
-    // 1. Conflict check: pull remote vault state and revision
-    const currentPullRes = await apiFetch('/api/sync/pull', {
-      method: 'POST',
-      body: JSON.stringify({ environmentId: targetEnv.id }),
-    }, token);
-
-    let remoteSecrets: Record<string, string> = {};
-    if (currentPullRes.ok) {
-      const pullData = await currentPullRes.json();
-      remoteSecrets = pullData.secrets || {};
-      if (local.vaultRevision && pullData.revision && local.vaultRevision !== pullData.revision && !opts.force) {
-        console.error(chalk.red('✗ Vault changed since your last pull. Run `cloak-env diff` or `pull` first'));
-        process.exit(1);
-      }
-    }
-
-    // 2. Fetch server-side diff
+    // 1. Server-side dry-run diff + revision conflict check (no plaintext pull, no DB mutation)
     const spinner = ora('Computing diff...').start();
     const res = await apiFetch('/api/sync/push', {
       method: 'POST',
       body: JSON.stringify({
         environmentId: targetEnv.id,
         secrets: Object.entries(localSecrets).map(([key, value]) => ({ key, value })),
+        prune: !!opts.prune,
+        dryRun: true,
+        ...(!opts.force && local.vaultRevision ? { expectedRevision: local.vaultRevision } : {}),
       }),
     }, token);
     spinner.stop();
+
+    if (res.status === 409) {
+      console.error(chalk.red('✗ Vault changed since your last pull. Run `cloak-env diff` or `pull` first'));
+      process.exit(1);
+    }
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -1207,19 +1275,19 @@ program
       process.exit(1);
     }
 
-    const { diff } = await res.json();
+    const dryRunData = await res.json();
+    const diff = dryRunData.diff || [];
 
     // Display diff
     console.log(chalk.bold(`\nComparing ${filePath} against vault (${local.projectName} / ${targetEnv.name})...\n`));
+    const keysToPrune: string[] = [];
     for (const { key, status } of diff) {
       if (status === 'added') console.log(`  ${chalk.green('+')} ${chalk.green(key.padEnd(30))} ${chalk.gray('(new)')}`);
       else if (status === 'changed') console.log(`  ${chalk.yellow('~')} ${chalk.yellow(key.padEnd(30))} ${chalk.gray('(changed)')}`);
+      else if (status === 'removed') keysToPrune.push(key);
       else console.log(`  ${chalk.gray('=')} ${chalk.gray(key.padEnd(30))} ${chalk.gray('(unchanged, skipped)')}`);
     }
 
-    // Prune check
-    const remoteKeys = Object.keys(remoteSecrets);
-    const keysToPrune = remoteKeys.filter((k) => !(k in localSecrets));
     if (opts.prune && keysToPrune.length > 0) {
       console.log(chalk.bold(`\nThe following ${keysToPrune.length} secret(s) no longer exist in ${filePath} and will be pruned from ${local.projectName} [${targetEnv.name}]:`));
       for (const k of keysToPrune) {
@@ -1227,7 +1295,7 @@ program
       }
     }
 
-    const toUpload = diff.filter((d: any) => d.status !== 'unchanged');
+    const toUpload = diff.filter((d: any) => d.status !== 'unchanged' && d.status !== 'removed');
     if (toUpload.length === 0 && (!opts.prune || keysToPrune.length === 0)) {
       console.log(chalk.gray('\nNo changes to push. Vault is up to date.'));
       return;
@@ -1265,14 +1333,22 @@ program
       toUpload.map((d: any) => [d.key, localSecrets[d.key]])
     );
 
+    const payloadSecrets = opts.prune ? localSecrets : changed;
+
     const pushRes = await apiFetch('/api/sync/push', {
       method: 'POST',
       body: JSON.stringify({
         environmentId: targetEnv.id,
-        secrets: Object.entries(changed).map(([key, value]) => ({ key, value })),
+        secrets: Object.entries(payloadSecrets).map(([key, value]) => ({ key, value })),
         prune: !!opts.prune,
+        ...(!opts.force && dryRunData.revision ? { expectedRevision: dryRunData.revision } : {}),
       }),
     }, token);
+
+    if (pushRes.status === 409) {
+      console.error(chalk.red('✗ Vault changed concurrently during push. Run `cloak-env diff` or `pull` and retry.'));
+      process.exit(1);
+    }
 
     if (!pushRes.ok) {
       console.error(chalk.red('✗ Push failed'));
@@ -1388,10 +1464,9 @@ program
     });
     if (!proceed) { console.log(chalk.gray('Pull cancelled.')); return; }
 
-    // Back up existing file to .env.bak
+    // Back up existing plaintext after restricting the backup path.
     if (fs.existsSync(filePath)) {
-      fs.copyFileSync(filePath, '.env.bak');
-      secureFilePermissions('.env.bak');
+      backupEnvFile(filePath);
     }
 
     writeEnvFile(filePath, finalSecrets);
@@ -1399,7 +1474,7 @@ program
       local.vaultRevision = resData.revision;
       saveLocalConfig(local);
     }
-    console.log(chalk.green(`\n✓ ${filePath} written (${Object.keys(finalSecrets).length} secrets, backed up to .env.bak)`));
+    console.log(chalk.green(`\n✓ ${filePath} written (${Object.keys(finalSecrets).length} secrets${fs.existsSync(`${filePath}.bak`) ? `, backed up to ${filePath}.bak` : ''})`));
   });
 
 // ─── RUN ──────────────────────────────────────────────────────────────────
@@ -1446,7 +1521,7 @@ program
       env: { ...process.env, ...secrets },  // inject only into child env — never disk
     });
 
-    child.on('exit', (code) => process.exit(code ?? 0));
+    child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
     child.on('error', (err) => { console.error(chalk.red(`✗ Command failed: ${err.message}`)); process.exit(1); });
   });
 
@@ -2716,5 +2791,25 @@ hookCmd
     console.log(chalk.green('✓ Pre-commit hook installed at .git/hooks/pre-commit'));
   });
 
-program.parse();
+const cliArgs = process.argv.slice(2);
+const helpOnly = cliArgs.length === 0 || cliArgs.includes('--help') || cliArgs.includes('-h') || cliArgs.includes('--version') || cliArgs.includes('-V');
+const removedCommand = cliArgs[0] === 'env' && cliArgs[1] === 'switch';
+(async () => {
+  if (!helpOnly && !removedCommand) {
+    try {
+      await initializeCredentials();
+    } catch {
+      process.stderr.write('CLOAK-ENV CLI could not securely access local credentials.\n');
+      process.exitCode = 1;
+      return;
+    }
+  }
+  try {
+    await program.parseAsync();
+  } catch (err: any) {
+    const msg = err?.code || err?.cause?.code || 'Request or command failed';
+    process.stderr.write(`CLOAK-ENV CLI error: ${msg}\n`);
+    process.exitCode = 1;
+  }
+})();
 

@@ -152,15 +152,12 @@ export function EnvironmentsClient({
   return (
     <div className="space-y-6">
       {/* Create Environment Card */}
-      <div className="border-brutal bg-bg-surface shadow-brutal p-4 sm:p-5 pixel-corners">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="w-2 h-2 rounded-full bg-brand-primary" />
-          <h2 className="font-display font-extrabold uppercase text-sm tracking-tight text-text-primary">
-            Create Environment Tier
-          </h2>
-        </div>
-        <p className="text-text-secondary text-xs font-sans mb-3">
-          Branch a new environment tier (e.g. <code className="font-mono text-text-primary">staging</code>, <code className="font-mono text-text-primary">preview</code>, or <code className="font-mono text-text-primary">qa</code>) to isolate secrets.
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-5">
+        <h2 className="font-semibold text-sm text-[var(--d-text)] mb-1">
+          Create environment
+        </h2>
+        <p className="text-[var(--d-muted)] text-xs mb-3.5">
+          Branch a new environment tier (e.g. <code className="font-mono text-[var(--d-text)]">staging</code>, <code className="font-mono text-[var(--d-text)]">preview</code>, or <code className="font-mono text-[var(--d-text)]">qa</code>) to isolate secrets.
         </p>
 
         <form onSubmit={handleCreate} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -172,41 +169,41 @@ export function EnvironmentsClient({
               if (createError) setCreateError(null);
             }}
             placeholder="e.g. sandbox, qa, preview"
-            className="flex-1 bg-bg-primary border border-border-primary px-3 py-2 text-xs font-mono text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-primary pixel-corners"
+            className="flex-1 bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-xs font-mono text-[var(--d-text)] placeholder:text-[var(--d-muted)] focus:outline-none focus:border-[var(--d-accent)]"
           />
 
-          <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-mono shrink-0">
+          <label className="flex items-center gap-2 cursor-pointer select-none text-xs shrink-0">
             <input
               type="checkbox"
               checked={newEnvProtected}
               onChange={(e) => setNewEnvProtected(e.target.checked)}
-              className="accent-brand-primary cursor-pointer"
+              className="accent-[var(--d-accent)] cursor-pointer"
             />
-            <span className="text-text-secondary">Protected Tier</span>
+            <span className="text-[var(--d-muted)]">Protected tier</span>
           </label>
 
           <button
             type="submit"
             disabled={isCreating || !newEnvName.trim()}
-            className="font-mono text-xs font-bold uppercase px-4 py-2 bg-text-primary text-bg-primary hover:bg-brand-primary hover:text-white border-brutal shadow-brutal transition-all pixel-corners cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            className="text-xs font-medium px-4 py-2 rounded-md bg-[var(--d-accent)] text-[var(--d-accent-fg)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
-            {isCreating ? "Creating..." : "+ Add Environment"}
+            {isCreating ? "Creating..." : "+ Add environment"}
           </button>
         </form>
 
         {createError && (
-          <p className="text-xs font-mono text-red-500 mt-2">{createError}</p>
+          <p className="text-xs font-mono text-red-400 mt-2">{createError}</p>
         )}
       </div>
 
       {/* Environments Grid */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display font-extrabold uppercase text-base tracking-tight text-text-primary">
-            Active Environments ({environments.length})
+          <h2 className="font-semibold text-sm text-[var(--d-text)]">
+            Active environments ({environments.length})
           </h2>
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[11px] text-text-muted">CLI:</span>
+            <span className="font-mono text-[11px] text-[var(--d-muted)]">CLI:</span>
             <CopyCliButton command="cloak-env env list" label="cloak-env env list" variant="compact" />
           </div>
         </div>
@@ -215,53 +212,53 @@ export function EnvironmentsClient({
           {environments.map((env) => (
             <div
               key={env.id}
-              className="border-brutal bg-bg-surface p-4 shadow-brutal pixel-corners space-y-3 flex flex-col justify-between"
+              className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-4 space-y-3 flex flex-col justify-between"
             >
               <div>
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-1.5">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                        env.protected ? "bg-accent-orange" : "bg-brand-primary"
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        env.protected ? "bg-[var(--d-accent)]" : "bg-[var(--d-muted)]"
                       }`}
                     />
-                    <h3 className="font-mono font-bold text-base text-text-primary truncate uppercase">
+                    <h3 className="font-mono font-medium text-sm text-[var(--d-text)] truncate capitalize">
                       {env.name}
                     </h3>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {env.protected ? (
-                      <span className="font-mono text-[10px] font-bold text-accent-orange bg-accent-orange/10 border border-accent-orange/30 px-2 py-0.5 uppercase">
+                      <span className="font-mono text-[10px] text-[var(--d-accent)] bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] px-2 py-0.5 rounded">
                         Protected
                       </span>
                     ) : (
-                      <span className="font-mono text-[10px] font-bold text-text-secondary bg-bg-secondary px-2 py-0.5 border border-border-primary uppercase">
+                      <span className="font-mono text-[10px] text-[var(--d-muted)] bg-[var(--d-elevated)] px-2 py-0.5 rounded border border-[var(--d-border)]">
                         Standard
                       </span>
                     )}
-                    <span className="font-mono text-[11px] font-bold bg-brand-soft text-brand-dark px-2 py-0.5 border border-brand-primary/20">
+                    <span className="font-mono text-[11px] text-[var(--d-muted)] tabular-nums">
                       {env.secretCount || 0} secrets
                     </span>
                   </div>
                 </div>
 
-                <p className="text-[10px] font-mono text-text-muted truncate">
-                  ID: {env.id}
+                <p className="text-[11px] font-mono text-[var(--d-muted)] truncate">
+                  {env.id}
                 </p>
 
-                <div className="mt-2 text-xs font-mono text-text-secondary bg-bg-primary p-2 border border-border-primary pixel-corners">
-                  <code>cloak-env pull -e {env.name}</code>
+                <div className="mt-2.5 text-xs font-mono text-[var(--d-muted)] bg-[var(--d-bg)] px-2.5 py-1.5 rounded border border-[var(--d-border)]">
+                  <code>$ cloak-env pull -e {env.name}</code>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-3 border-t border-border-primary flex items-center justify-between gap-2 flex-wrap">
+              <div className="pt-3 border-t border-[var(--d-border)] flex items-center justify-between gap-2 flex-wrap">
                 <Link
                   href={`/dashboard/projects/${projectId}/environments/${env.id}/secrets`}
-                  className="font-mono text-xs font-bold uppercase text-brand-dark bg-brand-soft hover:bg-brand-primary hover:text-white px-3 py-1.5 border border-brand-primary/30 pixel-corners transition-all flex items-center gap-1"
+                  className="font-mono text-xs text-[var(--d-accent)] hover:underline flex items-center gap-1"
                 >
-                  Manage Secrets &rarr;
+                  Manage secrets &rarr;
                 </Link>
 
                 <div className="flex items-center gap-1.5">
@@ -271,7 +268,7 @@ export function EnvironmentsClient({
                       setCloningEnvId(env.id);
                       setCloneTargetName(`${env.name}-copy`);
                     }}
-                    className="font-mono text-[11px] font-bold uppercase px-2 py-1 bg-bg-secondary hover:bg-bg-elevated border border-border-primary pixel-corners text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                    className="font-mono text-[11px] px-2 py-1 rounded bg-[var(--d-elevated)] hover:bg-[var(--d-bg)] border border-[var(--d-border)] text-[var(--d-muted)] hover:text-[var(--d-text)] transition-colors cursor-pointer"
                     title="Clone all secrets to a new environment"
                   >
                     Clone
@@ -281,7 +278,7 @@ export function EnvironmentsClient({
                     type="button"
                     disabled={actionLoadingId === env.id}
                     onClick={() => handleToggleProtected(env)}
-                    className="font-mono text-[11px] font-bold uppercase px-2 py-1 bg-bg-secondary hover:bg-bg-elevated border border-border-primary pixel-corners text-text-secondary hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
+                    className="font-mono text-[11px] px-2 py-1 rounded bg-[var(--d-elevated)] hover:bg-[var(--d-bg)] border border-[var(--d-border)] text-[var(--d-muted)] hover:text-[var(--d-text)] transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {env.protected ? "Unprotect" : "Protect"}
                   </button>
@@ -291,7 +288,7 @@ export function EnvironmentsClient({
                       type="button"
                       disabled={actionLoadingId === env.id}
                       onClick={() => handleDelete(env)}
-                      className="font-mono text-[11px] font-bold uppercase px-2 py-1 hover:bg-red-500/10 hover:border-red-500/30 border border-transparent pixel-corners text-text-muted hover:text-red-500 transition-colors cursor-pointer disabled:opacity-50"
+                      className="font-mono text-[11px] px-2 py-1 rounded hover:bg-red-500/10 hover:border-red-500/30 border border-transparent text-[var(--d-muted)] hover:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
                       title="Delete environment"
                     >
                       Delete
@@ -306,29 +303,29 @@ export function EnvironmentsClient({
 
       {/* Clone Environment Modal */}
       {cloningEnvId && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-bg-surface border-brutal shadow-brutal p-5 max-w-md w-full pixel-corners space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-border-primary">
-              <h3 className="font-display font-extrabold uppercase text-sm text-text-primary">
-                Clone Environment Secrets
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[var(--d-surface)] border border-[var(--d-border-strong)] rounded-lg shadow-2xl p-5 max-w-md w-full space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--d-border)]">
+              <h3 className="font-semibold text-sm text-[var(--d-text)]">
+                Clone environment secrets
               </h3>
               <button
                 type="button"
                 onClick={() => setCloningEnvId(null)}
-                className="font-mono text-sm text-text-muted hover:text-text-primary font-bold cursor-pointer"
+                className="font-mono text-sm text-[var(--d-muted)] hover:text-[var(--d-text)] cursor-pointer"
               >
                 &times;
               </button>
             </div>
 
-            <p className="text-xs text-text-secondary font-sans leading-relaxed">
-              This will duplicate all active secrets from source environment into a new environment tier with re-wrapped keys.
+            <p className="text-xs text-[var(--d-muted)] leading-relaxed">
+              This will duplicate all active secrets from the source environment into a new environment tier with re-wrapped keys.
             </p>
 
             <form onSubmit={handleClone} className="space-y-3">
               <div>
-                <label className="block font-mono text-xs uppercase font-bold text-text-primary mb-1">
-                  Target Environment Name
+                <label className="block text-xs text-[var(--d-muted)] mb-1.5">
+                  Target environment name
                 </label>
                 <input
                   type="text"
@@ -336,28 +333,28 @@ export function EnvironmentsClient({
                   onChange={(e) => setCloneTargetName(e.target.value)}
                   placeholder="e.g. preview, staging-test"
                   required
-                  className="w-full bg-bg-primary border border-border-primary px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-brand-primary pixel-corners"
+                  className="w-full bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-xs font-mono text-[var(--d-text)] focus:outline-none focus:border-[var(--d-accent)]"
                 />
               </div>
 
               {cloneError && (
-                <p className="text-xs font-mono text-red-500">{cloneError}</p>
+                <p className="text-xs font-mono text-red-400">{cloneError}</p>
               )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setCloningEnvId(null)}
-                  className="font-mono text-xs font-bold uppercase px-3 py-1.5 text-text-secondary hover:text-text-primary cursor-pointer"
+                  className="text-xs px-3 py-1.5 text-[var(--d-muted)] hover:text-[var(--d-text)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isCloning || !cloneTargetName.trim()}
-                  className="font-mono text-xs font-bold uppercase px-4 py-1.5 bg-brand-primary text-white border-brutal shadow-brutal active:translate-y-0.5 active:shadow-none transition-all pixel-corners cursor-pointer disabled:opacity-50"
+                  className="text-xs font-medium px-4 py-1.5 rounded-md bg-[var(--d-accent)] text-[var(--d-accent-fg)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
                 >
-                  {isCloning ? "Cloning..." : "Clone Environment &rarr;"}
+                  {isCloning ? "Cloning..." : "Clone environment"}
                 </button>
               </div>
             </form>

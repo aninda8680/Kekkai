@@ -17,13 +17,13 @@ export default async function ServiceTokensPage({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-primary">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--d-border)]">
         <div>
-          <h2 className="text-base font-display font-extrabold uppercase tracking-tight text-text-primary">
-            Service Tokens &amp; CI/CD Machine Access
+          <h2 className="text-sm font-semibold text-[var(--d-text)]">
+            Service Tokens &amp; CI/CD Access
           </h2>
-          <p className="text-text-secondary text-xs font-sans mt-0.5">
-            Service tokens are read-only and scoped to a single environment for secure CI/CD pipelines.
+          <p className="text-[var(--d-muted)] text-xs mt-0.5">
+            Service tokens are read-only and scoped to a single environment for CI/CD pipelines.
           </p>
         </div>
       </div>

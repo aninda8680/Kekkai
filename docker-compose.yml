@@ -1,26 +1,26 @@
+name: cloak-env-dev
+
 services:
   db:
     image: postgres:15-alpine
-    container_name: cloak-env_db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: cloak-env
+      POSTGRES_USER: ${DEV_DB_USER:?Set DEV_DB_USER in a local ignored env file}
+      POSTGRES_PASSWORD: ${DEV_DB_PASSWORD:?Set DEV_DB_PASSWORD in a local ignored env file}
+      POSTGRES_DB: ${DEV_DB_NAME:?Set DEV_DB_NAME in a local ignored env file}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - cloak-env_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5
 
   redis:
     image: redis:7-alpine
-    container_name: cloak-env_redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - cloak-env_redis_data:/data
     command: redis-server --appendonly yes

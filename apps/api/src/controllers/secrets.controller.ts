@@ -22,8 +22,9 @@ import {
   canAccessProtectedEnvironment,
   canAccessEnvironmentSecrets,
 } from '../middleware/rbac';
-import { wrapDek, unwrapDek, getActiveKekVersion } from '../crypto/kek';
-import { generateDek, encryptValue, decryptValue, buildSecretAad } from '../crypto/envelope';
+import { getActiveKekVersion } from '../crypto/kek';
+import { encryptValue, decryptValue, buildSecretAad } from '../crypto/envelope';
+import { getOrCreateProjectDek } from '../crypto/project-dek';
 
 // ─── Input Schemas ────────────────────────────────────────────────────────
 
@@ -36,21 +37,7 @@ const UpsertSecretSchema = z.object({
 // ─── DEK Helper ───────────────────────────────────────────────────────────
 
 async function getOrCreateDek(projectId: string): Promise<Buffer> {
-  const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project) throw new Error('Project not found');
-
-  if (project.wrappedDek) {
-    return unwrapDek(project.wrappedDek, projectId, project.kekVersion);
-  }
-
-  const dek = generateDek();
-  const activeKek = getActiveKekVersion();
-  const wrapped = wrapDek(dek, projectId, activeKek);
-  await prisma.project.update({
-    where: { id: projectId },
-    data: { wrappedDek: wrapped, kekVersion: activeKek },
-  });
-  return dek;
+  return getOrCreateProjectDek(projectId);
 }
 
 // ─── GET /environments/:envId/secrets (metadata only) ─────────────────────
@@ -58,26 +45,26 @@ async function getOrCreateDek(projectId: string): Promise<Buffer> {
 export const listSecrets = async (req: AuthRequest, res: Response) => {
   const { projectId, envId } = req.params;
 
-  if (projectId) {
-    const env = await prisma.environment.findFirst({
-      where: { id: envId, projectId },
-    });
-    if (!env) return res.status(404).json({ error: 'Environment not found' });
-  }
-
   const access = await canAccessEnvironmentSecrets(req.user!.id, envId, 'read_metadata');
+  if (!access.projectId || (projectId && access.projectId !== projectId)) {
+    return res.status(404).json({ error: 'Environment not found' });
+  }
   if (!access.allowed) return res.status(403).json({ error: access.reason ?? 'Access denied' });
 
-  const resolvedProjectId = projectId || await getProjectIdFromEnvironment(envId);
-  if (!resolvedProjectId) return res.status(404).json({ error: 'Environment not found' });
+  const resolvedProjectId = access.projectId;
 
   const secrets = await prisma.secret.findMany({
     where: { environmentId: envId, deletedAt: null },
-    include: {
+    select: {
+      id: true,
+      key: true,
+      updatedAt: true,
+      updatedById: true,
+      createdAt: true,
       versions: {
         orderBy: { version: 'desc' },
         take: 1,
-        select: { version: true, createdAt: true, createdById: true },
+        select: { version: true },
       },
     },
     orderBy: { key: 'asc' },

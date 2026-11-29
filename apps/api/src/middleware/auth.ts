@@ -11,16 +11,15 @@
  *   - ServiceToken DB lookup for service tokens (identified by cloak-env_svc_ prefix)
  */
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import prisma from '../db/prisma';
+import { canAccessEnvironmentSecrets } from './rbac';
 
-import { JWT_ISSUER, JWT_AUDIENCE } from '../auth/tokens';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-dev-secret-do-not-use-in-prod';
+import { verifyAccessToken } from '../auth/tokens';
 
 export interface AuthUser {
   id: string;
+  role?: string;
   tokenType: 'web' | 'cli' | 'service';
   sessionId?: string;
   deviceId?: string;
@@ -61,11 +60,7 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
   };
 
   try {
-    payload = jwt.verify(token, JWT_SECRET, {
-      algorithms: ['HS256'],
-      issuer: JWT_ISSUER,
-      audience: JWT_AUDIENCE,
-    }) as any;
+    payload = verifyAccessToken(token);
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
@@ -73,6 +68,11 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
   // tokenType MUST come from the JWT — never from the request
   if (!payload.tokenType || !['web', 'cli'].includes(payload.tokenType)) {
     return res.status(401).json({ error: 'Invalid token type claim' });
+  }
+  if (!payload.userId ||
+      (payload.tokenType === 'web' && !payload.sessionId) ||
+      (payload.tokenType === 'cli' && !payload.deviceId)) {
+    return res.status(401).json({ error: 'Invalid token context' });
   }
 
   // SEC-A06: Immediate database-backed revocation validation (fail-closed)
@@ -102,10 +102,34 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
 
   req.user = {
     id: payload.userId,
+    role: (payload as any).role || 'USER',
     tokenType: payload.tokenType,
     ...(payload.sessionId && { sessionId: payload.sessionId }),
     ...(payload.deviceId && { deviceId: payload.deviceId }),
   };
+  return next();
+};
+
+/**
+ * Superadmin-only middleware.
+ * Validates that the authenticated user possesses the 'SUPERADMIN' role in the database.
+ */
+export const requireSuperadmin = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  // Security: Query fresh role from DB to prevent stale token privilege escalation
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: { role: true },
+  });
+
+  if (!user || user.role !== 'SUPERADMIN') {
+    return res.status(403).json({ error: 'Access denied: Superadmin privileges required' });
+  }
+
+  req.user.role = 'SUPERADMIN';
   return next();
 };
 
@@ -125,6 +149,13 @@ async function handleServiceToken(
   }
   if (serviceToken.expiresAt < new Date()) {
     return res.status(401).json({ error: 'Service token expired' });
+  }
+  if (!serviceToken.scopes.includes('pull')) {
+    return res.status(403).json({ error: 'Service token lacks pull scope' });
+  }
+  const access = await canAccessEnvironmentSecrets(serviceToken.userId, serviceToken.environmentId, 'read_values');
+  if (!access.allowed) {
+    return res.status(403).json({ error: 'Service token owner no longer has environment access' });
   }
 
   // Update last used

@@ -1,9 +1,13 @@
 import { z } from 'zod';
 
+export const UserRoleSchema = z.enum(['USER', 'SUPERADMIN']);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
 export const UserSchema = z.object({
   id: z.string().uuid(),
   email: z.string().email(),
   username: z.string().optional(),
+  role: z.enum(['USER', 'SUPERADMIN']).default('USER'),
   createdAt: z.date(),
 });
 

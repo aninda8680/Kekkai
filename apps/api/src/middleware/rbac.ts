@@ -26,7 +26,14 @@ export async function getProjectMembership(
 ): Promise<MembershipResult> {
   const project = await prisma.project.findFirst({
     where: { OR: [{ id: projectId }, { slug: projectId }] },
-    include: { members: { where: { userId } } },
+    select: {
+      id: true,
+      ownerId: true,
+      members: {
+        where: { userId },
+        select: { id: true, role: true },
+      },
+    },
   });
 
   if (!project) return { isMember: false, role: null, projectId, memberId: null };
@@ -93,52 +100,88 @@ export async function canAccessEnvironmentSecrets(
   userId: string,
   environmentId: string,
   accessType: 'read_values' | 'read_metadata' | 'write'
-): Promise<{ allowed: boolean; reason?: string }> {
+): Promise<{ allowed: boolean; projectId?: string; reason?: string }> {
   const env = await prisma.environment.findUnique({
     where: { id: environmentId },
-    select: { id: true, name: true, protected: true, projectId: true },
+    select: {
+      id: true,
+      name: true,
+      protected: true,
+      projectId: true,
+      project: {
+        select: {
+          id: true,
+          ownerId: true,
+          members: {
+            where: { userId },
+            select: {
+              id: true,
+              role: true,
+              environmentGrants: {
+                where: { environmentId },
+                select: { canPull: true },
+              },
+            },
+          },
+        },
+      },
+    },
   });
   if (!env) return { allowed: false, reason: 'Environment not found' };
 
-  const membership = await getProjectMembership(userId, env.projectId);
-  if (!membership.isMember || !membership.role) {
-    return { allowed: false, reason: 'Access denied: not a member of this project' };
+  let role: Role | null = null;
+  let hasGrant = false;
+  if (env.project !== undefined) {
+    if (env.project?.ownerId === userId) {
+      role = 'OWNER';
+    } else {
+      const member = env.project?.members?.[0];
+      if (member) {
+        role = member.role as Role;
+        hasGrant = member.environmentGrants?.[0]?.canPull === true;
+      }
+    }
+  } else {
+    const membership = await getProjectMembership(userId, env.projectId);
+    if (membership.isMember && membership.role) {
+      role = membership.role;
+      if (role === 'DEVELOPER' && (env.protected || env.name.toLowerCase() === 'production')) {
+        hasGrant = await canAccessProtectedEnvironment(userId, environmentId, 'DEVELOPER');
+      }
+    }
   }
 
-  const { role } = membership;
+  if (!role) {
+    return { allowed: false, projectId: env.projectId, reason: 'Access denied: not a member of this project' };
+  }
 
   // OWNER and ADMIN have full access
   if (role === 'OWNER' || role === 'ADMIN') {
-    return { allowed: true };
+    return { allowed: true, projectId: env.projectId };
   }
 
   // VIEWER can only access metadata
   if (role === 'VIEWER') {
     if (accessType === 'read_metadata') {
-      return { allowed: true };
+      return { allowed: true, projectId: env.projectId };
     }
-    return { allowed: false, reason: 'VIEWER role cannot view secret values or modify secrets' };
+    return { allowed: false, projectId: env.projectId, reason: 'VIEWER role cannot view secret values or modify secrets' };
   }
 
   // DEVELOPER checks
   if (role === 'DEVELOPER') {
     const isProtected = env.protected || env.name.toLowerCase() === 'production';
-    if (!isProtected) {
-      return { allowed: true };
+    if (!isProtected || hasGrant) {
+      return { allowed: true, projectId: env.projectId };
     }
-
-    const hasAccess = await canAccessProtectedEnvironment(userId, environmentId, 'DEVELOPER');
-    if (!hasAccess) {
-      return {
-        allowed: false,
-        reason: `Access denied: explicit grant required for protected environment '${env.name}'`,
-      };
-    }
-
-    return { allowed: true };
+    return {
+      allowed: false,
+      projectId: env.projectId,
+      reason: `Access denied: explicit grant required for protected environment '${env.name}'`,
+    };
   }
 
-  return { allowed: false, reason: 'Access denied' };
+  return { allowed: false, projectId: env.projectId, reason: 'Access denied' };
 }
 
 export const ROLES_THAT_CAN_WRITE: Role[] = ['OWNER', 'ADMIN', 'DEVELOPER'];

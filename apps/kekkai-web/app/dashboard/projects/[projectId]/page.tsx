@@ -17,14 +17,14 @@ export default async function ProjectOverviewPage({
   if (!project) {
     return (
       <div className="max-w-4xl mx-auto py-20 text-center">
-        <div className="inline-block p-8 border-brutal bg-bg-surface shadow-brutal pixel-corners">
-          <h1 className="text-2xl font-display font-extrabold uppercase mb-4 text-text-primary">Project Not Found</h1>
-          <p className="text-sm font-mono text-text-secondary mb-6">The requested vault does not exist or has been deleted.</p>
+        <div className="inline-block p-8 rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)]">
+          <h1 className="text-lg font-semibold mb-2 text-[var(--d-text)]">Project not found</h1>
+          <p className="text-xs text-[var(--d-muted)] mb-5">The requested vault does not exist or has been deleted.</p>
           <Link 
             href="/dashboard" 
-            className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-4 py-2 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white transition-all inline-block pixel-corners"
+            className="font-mono text-xs bg-[var(--d-elevated)] text-[var(--d-text)] px-3.5 py-2 rounded-md border border-[var(--d-border)] hover:border-[var(--d-border-strong)] transition-colors inline-block"
           >
-            &larr; Back to Dashboard
+            &larr; Back to Projects
           </Link>
         </div>
       </div>
@@ -54,22 +54,22 @@ export default async function ProjectOverviewPage({
           <ProjectDashboard project={project} environments={environments} />
           
           {/* Quick Setup Reference collapsible/viewable anytime */}
-          <details className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden group">
-            <summary className="p-4 bg-bg-secondary/40 border-b border-border-primary flex items-center justify-between cursor-pointer select-none">
+          <details className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden group">
+            <summary className="px-4 py-3 bg-[var(--d-elevated)] flex items-center justify-between cursor-pointer select-none">
               <div className="flex items-center gap-2.5">
-                <span className="w-2 h-2 rounded-full bg-brand-primary" />
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-text-primary">
-                  CLI Quick Setup &amp; Repository Connect Commands
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--d-accent)]" />
+                <span className="text-xs font-medium text-[var(--d-text)]">
+                  CLI Quick Setup &amp; Repository Connect
                 </span>
-                <span className="text-[10px] font-mono text-text-muted bg-bg-primary px-1.5 py-0.5 border border-border-primary">
+                <span className="text-[10px] font-mono text-[var(--d-muted)] bg-[var(--d-bg)] px-1.5 py-0.5 rounded border border-[var(--d-border)]">
                   reference
                 </span>
               </div>
-              <span className="font-mono text-xs text-text-muted group-open:rotate-180 transition-transform">
+              <span className="font-mono text-[10px] text-[var(--d-muted)] group-open:rotate-180 transition-transform">
                 &#9660;
               </span>
             </summary>
-            <div className="p-2 sm:p-4">
+            <div className="p-3 sm:p-4 border-t border-[var(--d-border)]">
               <QuickSetupGuide
                 project={project}
                 environments={environments || []}
@@ -86,97 +86,97 @@ export default async function ProjectOverviewPage({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function ProjectDashboard({ project, environments }: { project: any; environments: any[] }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 md:gap-6">
-      <div className="col-span-1 lg:col-span-2 space-y-3.5">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="col-span-1 lg:col-span-2 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base md:text-lg font-display font-extrabold uppercase tracking-tight text-text-primary">
+          <h2 className="text-sm font-semibold text-[var(--d-text)]">
             Environments
           </h2>
           <Link
             href={`/dashboard/projects/${project.id}/environments`}
-            className="font-mono text-xs text-brand-dark hover:underline flex items-center gap-1 font-bold"
+            className="font-mono text-xs text-[var(--d-accent)] hover:underline flex items-center gap-1"
           >
             Manage ({environments?.length || 0}) &rarr;
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
           {environments?.map((env: any) => (
             <Link 
               key={env.id}
               href={`/dashboard/projects/${project.id}/environments/${env.id}/secrets`}
-              className="border-brutal bg-bg-surface p-4 hover:bg-bg-secondary/40 shadow-brutal transition-all pixel-corners group block"
+              className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-4 hover:border-[var(--d-border-strong)] transition-colors group block"
             >
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-1.5">
-                  <span className={`w-2 h-2 rounded-full ${env.protected ? 'bg-accent-orange' : 'bg-brand-primary'}`} />
-                  <h3 className="font-mono font-bold capitalize text-text-primary text-sm group-hover:text-brand-primary transition-colors">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <span className={`w-1.5 h-1.5 rounded-full ${env.protected ? 'bg-[var(--d-accent)]' : 'bg-[var(--d-muted)]'}`} />
+                  <h3 className="font-mono font-medium capitalize text-[var(--d-text)] text-sm group-hover:text-[var(--d-accent)] transition-colors">
                     {env.name}
                   </h3>
                 </div>
-                <span className="text-[11px] font-mono font-bold bg-brand-soft text-brand-dark px-2 py-0.5 border border-brand-primary/20 uppercase">
+                <span className="text-[11px] font-mono text-[var(--d-muted)] tabular-nums">
                   {env.secretCount || 0} secrets
                 </span>
               </div>
-              <p className="text-[10px] text-text-muted font-mono truncate">ID: {env.id}</p>
-              <div className="mt-3 pt-2.5 border-t border-border-primary flex items-center justify-between text-xs font-mono text-text-secondary group-hover:text-text-primary">
+              <p className="text-[11px] text-[var(--d-muted)] font-mono truncate">{env.id}</p>
+              <div className="mt-3 pt-2.5 border-t border-[var(--d-border)] flex items-center justify-between text-[11px] font-mono text-[var(--d-muted)] group-hover:text-[var(--d-text)]">
                 <span>View secrets</span>
-                <span className="group-hover:translate-x-1 transition-transform">&rarr;</span>
+                <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
               </div>
             </Link>
           ))}
         </div>
       </div>
 
-      <div className="col-span-1 space-y-3.5">
-        <h2 className="text-base md:text-lg font-display font-extrabold uppercase tracking-tight text-text-primary">
+      <div className="col-span-1 space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--d-text)]">
           Project Info
         </h2>
         
-        <div className="border-brutal bg-bg-surface p-4 shadow-brutal pixel-corners space-y-3 text-xs">
+        <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-4 space-y-3 text-xs">
           <div className="flex justify-between items-center">
-            <span className="text-text-secondary font-mono uppercase">Created</span>
-            <span className="font-mono font-bold text-text-primary">{new Date(project.createdAt).toLocaleDateString()}</span>
+            <span className="text-[var(--d-muted)]">Created</span>
+            <span className="font-mono text-[var(--d-text)]">{new Date(project.createdAt).toLocaleDateString()}</span>
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-text-secondary font-mono uppercase">Vault Slug</span>
-            <span className="font-mono text-[11px] text-text-primary font-bold bg-bg-secondary px-2 py-0.5 border border-border-primary">
+            <span className="text-[var(--d-muted)]">Slug</span>
+            <span className="font-mono text-[11px] text-[var(--d-text)] bg-[var(--d-elevated)] px-2 py-0.5 rounded border border-[var(--d-border)]">
               {project.slug}
             </span>
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-text-secondary font-mono uppercase">Vault ID</span>
-            <span className="font-mono text-[11px] text-text-primary truncate max-w-[130px] bg-bg-secondary px-2 py-0.5 border border-border-primary" title={project.id}>
+            <span className="text-[var(--d-muted)]">Vault ID</span>
+            <span className="font-mono text-[11px] text-[var(--d-muted)] truncate max-w-[140px]" title={project.id}>
               {project.id}
             </span>
           </div>
 
-          <hr className="border-border-primary" />
+          <hr className="border-[var(--d-border)]" />
 
           <div>
-            <h3 className="font-mono font-bold text-[11px] uppercase mb-1.5 text-text-primary">Quick CLI Sync</h3>
+            <h3 className="text-[11px] font-medium mb-2 text-[var(--d-muted)]">Quick CLI Sync</h3>
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
-                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary" title={`cloak-env link ${project.slug}`}>
+              <div className="flex items-center justify-between bg-[var(--d-bg)] border border-[var(--d-border)] rounded px-2.5 py-1.5 gap-2">
+                <code className="text-[11px] font-mono truncate text-[var(--d-text)]" title={`cloak-env link ${project.slug}`}>
                   cloak-env link {project.slug}
                 </code>
                 <CopyCliButton command={`cloak-env link ${project.slug}`} label="Copy" variant="compact" />
               </div>
-              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
-                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
+              <div className="flex items-center justify-between bg-[var(--d-bg)] border border-[var(--d-border)] rounded px-2.5 py-1.5 gap-2">
+                <code className="text-[11px] font-mono truncate text-[var(--d-text)]">
                   cloak-env pull
                 </code>
                 <CopyCliButton command="cloak-env pull" label="Copy" variant="compact" />
               </div>
-              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
-                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
+              <div className="flex items-center justify-between bg-[var(--d-bg)] border border-[var(--d-border)] rounded px-2.5 py-1.5 gap-2">
+                <code className="text-[11px] font-mono truncate text-[var(--d-text)]">
                   cloak-env push
                 </code>
                 <CopyCliButton command="cloak-env push" label="Copy" variant="compact" />
               </div>
-              <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-1.5 pixel-corners gap-2">
-                <code className="text-[11px] font-mono overflow-hidden text-ellipsis whitespace-nowrap text-text-primary">
+              <div className="flex items-center justify-between bg-[var(--d-bg)] border border-[var(--d-border)] rounded px-2.5 py-1.5 gap-2">
+                <code className="text-[11px] font-mono truncate text-[var(--d-text)]">
                   cloak-env status
                 </code>
                 <CopyCliButton command="cloak-env status" label="Copy" variant="compact" />

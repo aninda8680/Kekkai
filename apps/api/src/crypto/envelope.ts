@@ -10,9 +10,8 @@
  * DEK wrap AAD:     `projectId|kekVersion`   (handled in kek.ts)
  *
  * MIGRATION NOTE: All existing rows have aad=null → they were encrypted without
- * AAD. The decrypt function falls back to no-AAD decryption for null aad rows,
- * and re-encrypts with AAD on the next write. A one-time migration script
- * (scripts/migrate-aad.ts) handles bulk re-encryption.
+ * AAD. Normal API decryption fails closed for these rows. The separate
+ * scripts/reencrypt-legacy.ts migration handles them after backup and review.
  */
 import crypto from 'node:crypto';
 
@@ -86,6 +85,7 @@ export function decryptValue(dek: Buffer, blob: EncryptedBlob, aadCtx: SecretAad
   const nonce = Buffer.from(blob.nonce, 'base64');
   const tag = Buffer.from(blob.authTag, 'base64');
   const ct = Buffer.from(blob.ciphertext, 'base64');
+  if (nonce.length !== NONCE_BYTES || tag.length !== 16) throw new Error('Invalid encrypted blob');
 
   const decipher = crypto.createDecipheriv('aes-256-gcm', dek, nonce);
   decipher.setAuthTag(tag);

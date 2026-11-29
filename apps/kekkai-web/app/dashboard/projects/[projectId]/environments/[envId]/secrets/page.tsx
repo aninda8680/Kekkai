@@ -21,87 +21,66 @@ export default async function SecretsPage({ params }: PageProps) {
   const { secrets, environmentName, projectName } = await getSecretsMetadata(projectId, envId);
 
   return (
-    <div className="space-y-4">
-      {/* Breadcrumb & Navigation */}
-      <div className="flex items-center gap-2 font-mono text-xs text-text-secondary">
-        <Link href={`/dashboard/projects/${projectId}`} className="hover:text-text-primary transition-colors">
-          {projectName}
-        </Link>
-        <span>/</span>
-        <span className="text-text-primary font-bold uppercase">{environmentName}</span>
-      </div>
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 md:pb-4 border-b border-border-primary">
+    <div className="space-y-5">
+      {/* Breadcrumb & Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--d-border)]">
         <div>
-          <div className="flex items-center gap-2 mb-0.5">
-            <span className="font-mono text-[10px] font-bold text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase">
-              ENVIRONMENT // VAULT
-            </span>
+          <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--d-muted)] mb-1">
+            <Link href={`/dashboard/projects/${projectId}`} className="hover:text-[var(--d-text)] transition-colors">
+              {projectName}
+            </Link>
+            <span>/</span>
+            <span className="text-[var(--d-text)]">{environmentName}</span>
           </div>
-          <h1 className="text-xl md:text-2xl font-display font-extrabold uppercase tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--d-text)] capitalize">
             {environmentName}
           </h1>
-          <p className="text-xs font-mono text-text-secondary mt-0.5">
-            {secrets.length} secrets &mdash; values decrypt only in terminal
+          <p className="text-xs font-mono text-[var(--d-muted)] mt-0.5">
+            {secrets.length} {secrets.length === 1 ? 'secret' : 'secrets'} &mdash; values decrypt only in terminal
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Link
-            href={`/dashboard/projects/${projectId}`}
-            className="font-mono text-xs font-bold uppercase px-3 py-1.5 border-brutal bg-bg-surface hover:bg-bg-secondary text-text-primary shadow-brutal transition-all pixel-corners"
-          >
-            &larr; Project Overview
-          </Link>
-        </div>
-      </div>
-
-      {/* Security notice banner */}
-      <div className="flex items-center gap-3 p-3 bg-brand-soft border border-brand-primary/20 pixel-corners text-xs font-mono text-brand-dark">
-        <div className="w-5 h-5 bg-brand-primary text-white flex items-center justify-center shrink-0 pixel-corners font-bold text-xs">
-          !
-        </div>
-        <div className="text-[11px] leading-tight">
-          <strong>SECURITY NOTICE:</strong> Secret values never render in a browser. &ldquo;Copy CLI command&rdquo; to decrypt safely in your local shell.
-        </div>
+        <Link
+          href={`/dashboard/projects/${projectId}`}
+          className="font-mono text-xs px-3 py-1.5 rounded-md border border-[var(--d-border)] bg-[var(--d-surface)] hover:border-[var(--d-border-strong)] text-[var(--d-text)] transition-colors self-start sm:self-auto"
+        >
+          &larr; Project Overview
+        </Link>
       </div>
 
       {/* Secrets table */}
       {secrets.length === 0 ? (
         <EmptySecretsState environmentName={environmentName} />
       ) : (
-        <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-          {/* 3-dot window bar */}
-          <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <span className="text-[11px] font-mono text-text-muted ml-2">vault // {environmentName}</span>
+        <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left" aria-label="Secrets table">
+              <thead>
+                <tr className="border-b border-[var(--d-border)] bg-[var(--d-elevated)] text-[var(--d-muted)] font-mono text-[11px]">
+                  <th className="px-4 md:px-5 py-3 font-medium">Key</th>
+                  <th className="px-4 md:px-5 py-3 font-medium">Value</th>
+                  <th className="px-4 md:px-5 py-3 font-medium">Version</th>
+                  <th className="px-4 md:px-5 py-3 font-medium">Updated</th>
+                  <th className="text-right px-4 md:px-5 py-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--d-border)] text-[var(--d-text)]">
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                {secrets.map((secret: any) => (
+                  <SecretRow
+                    key={secret.id}
+                    secret={secret}
+                    environmentName={environmentName}
+                    projectId={projectId}
+                    envId={envId}
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          <table className="w-full text-sm text-left" aria-label="Secrets table">
-            <thead>
-              <tr className="border-b border-border-primary bg-bg-secondary text-text-secondary font-mono text-xs uppercase">
-                <th className="px-4 md:px-5 py-2.5 font-bold">KEY NAME</th>
-                <th className="px-4 md:px-5 py-2.5 font-bold">VALUE</th>
-                <th className="px-4 md:px-5 py-2.5 font-bold">VERSION</th>
-                <th className="px-4 md:px-5 py-2.5 font-bold">UPDATED</th>
-                <th className="text-right px-4 md:px-5 py-2.5 font-bold">ACTIONS</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-primary text-text-primary">
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {secrets.map((secret: any) => (
-                <SecretRow
-                  key={secret.id}
-                  secret={secret}
-                  environmentName={environmentName}
-                  projectId={projectId}
-                  envId={envId}
-                />
-              ))}
-            </tbody>
-          </table>
+          <div className="border-t border-[var(--d-border)] bg-[var(--d-elevated)] px-5 py-2.5 font-mono text-[11px] text-[var(--d-accent)]">
+            ✓ Zero-knowledge web view &mdash; copy the CLI command to decrypt locally
+          </div>
         </div>
       )}
     </div>
@@ -118,47 +97,47 @@ function SecretRow({ secret, environmentName, projectId, envId }: {
   const cliCommand = `cloak-env get ${secret.key} --env ${environmentName}`;
 
   return (
-    <tr className="group hover:bg-bg-secondary/40 transition-colors" id={`secret-row-${secret.id}`}>
+    <tr className="group hover:bg-[var(--d-elevated)] transition-colors" id={`secret-row-${secret.id}`}>
       {/* Key name — monospace */}
-      <td className="px-5 py-4">
-        <code className="font-mono text-sm font-bold text-text-primary">{secret.key}</code>
+      <td className="px-4 md:px-5 py-3.5">
+        <code className="font-mono text-xs font-medium text-[var(--d-text)]">{secret.key}</code>
       </td>
 
-      {/* Masked value — animated dots, signals "intentionally hidden" */}
-      <td className="px-5 py-4">
+      {/* Masked value */}
+      <td className="px-4 md:px-5 py-3.5">
         <span
-          className="font-mono text-text-muted tracking-widest select-none text-xs"
+          className="font-mono text-[var(--d-muted)] tracking-widest select-none text-[11px]"
           aria-label="Secret value hidden — use CLI to access"
           title="Values only decrypt in your terminal. Use: cloak-env get KEY"
         >
-          &bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;
+          &bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;
         </span>
       </td>
 
       {/* Version */}
-      <td className="px-5 py-4">
-        <span className="text-xs font-mono font-bold bg-bg-secondary border border-border-primary px-2 py-0.5 pixel-corners text-text-secondary">
+      <td className="px-4 md:px-5 py-3.5">
+        <span className="text-[11px] font-mono text-[var(--d-muted)] bg-[var(--d-elevated)] border border-[var(--d-border)] px-2 py-0.5 rounded tabular-nums">
           v{secret.latestVersion}
         </span>
       </td>
 
       {/* Updated */}
-      <td className="px-5 py-4">
-        <span className="text-xs font-mono text-text-secondary">
+      <td className="px-4 md:px-5 py-3.5">
+        <span className="text-[11px] font-mono text-[var(--d-muted)] tabular-nums">
           {new Date(secret.updatedAt).toLocaleDateString(undefined, {
             month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
           })}
         </span>
       </td>
 
-      {/* Actions — Copy CLI command only. No reveal button. */}
-      <td className="px-5 py-4 text-right">
+      {/* Actions */}
+      <td className="px-4 md:px-5 py-3.5 text-right">
         <div className="flex items-center justify-end gap-2">
           <CopyCliButton command={cliCommand} secretKey={secret.key} />
           <Link
             href={`/dashboard/projects/${projectId}/environments/${envId}/secrets/${secret.id}/history`}
             id={`secret-history-${secret.id}`}
-            className="px-2.5 py-1 text-xs font-mono font-bold text-text-secondary hover:text-text-primary bg-bg-surface hover:bg-bg-secondary border border-border-primary pixel-corners transition-colors"
+            className="px-2.5 py-1 text-xs font-mono text-[var(--d-muted)] hover:text-[var(--d-text)] bg-[var(--d-elevated)] hover:bg-[var(--d-surface)] border border-[var(--d-border)] rounded transition-colors"
             aria-label={`View history for ${secret.key}`}
           >
             History
@@ -172,23 +151,18 @@ function SecretRow({ secret, environmentName, projectId, envId }: {
 function EmptySecretsState({ environmentName }: { environmentName: string }) {
   const pushCommand = `cloak-env push --env ${environmentName}`;
   return (
-    <div className="text-center py-16 border-brutal bg-bg-surface shadow-brutal pixel-corners p-8">
-      <div className="w-12 h-12 bg-brand-soft text-brand-dark border border-brand-primary/30 flex items-center justify-center mx-auto mb-4 pixel-corners">
-        <svg className="w-6 h-6 text-brand-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-        </svg>
-      </div>
-      <h3 className="text-base font-display font-extrabold uppercase mb-2 text-text-primary">
+    <div className="text-center py-14 rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] px-6">
+      <h3 className="text-sm font-semibold mb-1.5 text-[var(--d-text)]">
         No secrets in {environmentName}
       </h3>
-      <p className="text-xs font-mono text-text-secondary mb-4 max-w-md mx-auto">
+      <p className="text-xs text-[var(--d-muted)] mb-4 max-w-md mx-auto">
         Push secrets directly from your local terminal vault into this environment:
       </p>
-      <div className="inline-flex items-center gap-2 bg-bg-primary border border-border-primary px-3 py-1.5 pixel-corners">
-        <code className="text-xs text-text-primary font-mono select-all">
+      <div className="inline-flex items-center gap-2 bg-[var(--d-bg)] border border-[var(--d-border)] px-3 py-1.5 rounded-md">
+        <code className="text-xs text-[var(--d-text)] font-mono select-all">
           {pushCommand}
         </code>
-        <CopyCliButton command={pushCommand} label="Copy CLI cmd" />
+        <CopyCliButton command={pushCommand} label="Copy" variant="compact" />
       </div>
     </div>
   );

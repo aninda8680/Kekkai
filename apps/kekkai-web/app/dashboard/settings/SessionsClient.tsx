@@ -41,7 +41,7 @@ export function SessionsClient({
       <TypedConfirmationModal
         isOpen={!!revokeTarget}
         title={`Revoke ${revokeTarget?.type === 'web' ? 'Web Session' : 'CLI Device'}`}
-        description={`This will permanently revoke access for "${revokeTarget?.name}". The session/device will immediately lose access to CLOAK-ENV.`}
+        description={`This will permanently revoke access for "${revokeTarget?.name}". The session/device will immediately lose access to Cloak.`}
         confirmText="revoke"
         actionLabel="Revoke Access"
         onConfirm={handleRevoke}
@@ -51,51 +51,43 @@ export function SessionsClient({
       {/* CLI Devices */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-base md:text-lg font-display font-extrabold uppercase tracking-tight text-text-primary">
-            Authorized CLI Devices
+          <h2 className="text-sm font-semibold text-[var(--d-text)]">
+            Authorized CLI devices
           </h2>
-          <span className="font-mono text-xs text-text-secondary">
-            {cliDevices.length} devices
+          <span className="font-mono text-xs text-[var(--d-muted)] tabular-nums">
+            {cliDevices.length} {cliDevices.length === 1 ? 'device' : 'devices'}
           </span>
         </div>
 
-        <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-          {/* 3-dot window bar */}
-          <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <span className="text-[11px] font-mono text-text-muted ml-2">devices // authorized-cli</span>
-          </div>
-
-          <table className="w-full text-left text-sm">
-            <thead className="bg-bg-secondary border-b border-border-primary text-text-secondary font-mono uppercase text-xs">
+        <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[var(--d-elevated)] border-b border-[var(--d-border)] text-[var(--d-muted)] font-mono text-[11px]">
               <tr>
-                <th className="px-4 md:px-6 py-2.5 font-bold">Device Name</th>
-                <th className="px-4 md:px-6 py-2.5 font-bold">IP Address</th>
-                <th className="px-4 md:px-6 py-2.5 font-bold">Last Used</th>
-                <th className="px-4 md:px-6 py-2.5 font-bold text-right">Actions</th>
+                <th className="px-4 md:px-5 py-3 font-medium">Device</th>
+                <th className="px-4 md:px-5 py-3 font-medium">IP Address</th>
+                <th className="px-4 md:px-5 py-3 font-medium">Last Used</th>
+                <th className="px-4 md:px-5 py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-primary text-text-primary">
+            <tbody className="divide-y divide-[var(--d-border)] text-[var(--d-text)]">
               {cliDevices.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 md:px-6 py-6 text-center text-text-secondary font-mono text-xs">
-                    No active CLI devices. Use <code className="bg-bg-secondary border border-border-primary px-1.5 py-0.5 font-mono text-text-primary">cloak-env login</code> to authorize a device.
+                  <td colSpan={4} className="px-4 md:px-5 py-8 text-center text-[var(--d-muted)] font-mono text-xs">
+                    No active CLI devices. Use <code className="bg-[var(--d-bg)] border border-[var(--d-border)] px-1.5 py-0.5 rounded font-mono text-[var(--d-text)]">cloak-env login</code> to authorize a device.
                   </td>
                 </tr>
               ) : (
                 cliDevices.map((device) => (
-                  <tr key={device.id} className="hover:bg-bg-secondary/40 transition-colors">
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 font-mono font-bold text-xs text-text-primary">{device.name}</td>
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 font-mono text-xs text-text-secondary">{device.lastIp || 'unknown'}</td>
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 font-mono text-xs text-text-secondary">
+                  <tr key={device.id} className="hover:bg-[var(--d-elevated)] transition-colors">
+                    <td className="px-4 md:px-5 py-3 font-mono font-medium text-[var(--d-text)]">{device.name}</td>
+                    <td className="px-4 md:px-5 py-3 font-mono text-[var(--d-muted)]">{device.lastIp || 'unknown'}</td>
+                    <td className="px-4 md:px-5 py-3 font-mono text-[var(--d-muted)] tabular-nums">
                       {new Date(device.lastUsedAt).toLocaleString()}
                     </td>
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 text-right">
+                    <td className="px-4 md:px-5 py-3 text-right">
                       <button
                         onClick={() => setRevokeTarget({ id: device.id, type: 'cli', name: device.name })}
-                        className="font-mono text-xs font-bold uppercase text-accent-red hover:underline cursor-pointer"
+                        className="font-mono text-xs text-red-400 hover:underline cursor-pointer"
                       >
                         Revoke
                       </button>
@@ -111,53 +103,45 @@ export function SessionsClient({
       {/* Web Sessions */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-base md:text-lg font-display font-extrabold uppercase tracking-tight text-text-primary">
-            Active Web Sessions
+          <h2 className="text-sm font-semibold text-[var(--d-text)]">
+            Active web sessions
           </h2>
-          <span className="font-mono text-xs text-text-secondary">
-            {webSessions.length} sessions
+          <span className="font-mono text-xs text-[var(--d-muted)] tabular-nums">
+            {webSessions.length} {webSessions.length === 1 ? 'session' : 'sessions'}
           </span>
         </div>
 
-        <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-          {/* 3-dot window bar */}
-          <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <span className="text-[11px] font-mono text-text-muted ml-2">sessions // browser</span>
-          </div>
-
-          <table className="w-full text-left text-sm">
-            <thead className="bg-bg-secondary border-b border-border-primary text-text-secondary font-mono uppercase text-xs">
+        <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[var(--d-elevated)] border-b border-[var(--d-border)] text-[var(--d-muted)] font-mono text-[11px]">
               <tr>
-                <th className="px-4 md:px-6 py-2.5 font-bold">Browser / Device</th>
-                <th className="px-4 md:px-6 py-2.5 font-bold">IP Address</th>
-                <th className="px-4 md:px-6 py-2.5 font-bold">Started At</th>
-                <th className="px-4 md:px-6 py-2.5 font-bold text-right">Actions</th>
+                <th className="px-4 md:px-5 py-3 font-medium">Browser / Device</th>
+                <th className="px-4 md:px-5 py-3 font-medium">IP Address</th>
+                <th className="px-4 md:px-5 py-3 font-medium">Started</th>
+                <th className="px-4 md:px-5 py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-primary text-text-primary">
+            <tbody className="divide-y divide-[var(--d-border)] text-[var(--d-text)]">
               {webSessions.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 md:px-6 py-6 text-center text-text-secondary font-mono text-xs">
+                  <td colSpan={4} className="px-4 md:px-5 py-8 text-center text-[var(--d-muted)] font-mono text-xs">
                     No active web sessions.
                   </td>
                 </tr>
               ) : (
                 webSessions.map((session) => (
-                  <tr key={session.id} className="hover:bg-bg-secondary/40 transition-colors">
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 truncate max-w-[200px] font-mono text-xs text-text-primary" title={session.userAgent || 'unknown'}>
+                  <tr key={session.id} className="hover:bg-[var(--d-elevated)] transition-colors">
+                    <td className="px-4 md:px-5 py-3 truncate max-w-[200px] font-mono text-[var(--d-text)]" title={session.userAgent || 'unknown'}>
                       {session.userAgent || 'unknown device'}
                     </td>
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 font-mono text-xs text-text-secondary">{session.ipAddress || 'unknown'}</td>
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 font-mono text-xs text-text-secondary">
+                    <td className="px-4 md:px-5 py-3 font-mono text-[var(--d-muted)]">{session.ipAddress || 'unknown'}</td>
+                    <td className="px-4 md:px-5 py-3 font-mono text-[var(--d-muted)] tabular-nums">
                       {new Date(session.createdAt).toLocaleString()}
                     </td>
-                    <td className="px-4 md:px-6 py-2.5 md:py-3 text-right">
+                    <td className="px-4 md:px-5 py-3 text-right">
                       <button
                         onClick={() => setRevokeTarget({ id: session.id, type: 'web', name: session.ipAddress || session.id })}
-                        className="font-mono text-xs font-bold uppercase text-accent-red hover:underline cursor-pointer"
+                        className="font-mono text-xs text-red-400 hover:underline cursor-pointer"
                       >
                         Revoke
                       </button>

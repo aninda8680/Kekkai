@@ -110,64 +110,58 @@ export function ProjectNav({ project, counts }: ProjectNavProps) {
   return (
     <div className="space-y-4">
       {/* Top Meta Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-primary">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/dashboard"
-            className="w-8 h-8 border-brutal bg-bg-surface hover:bg-bg-secondary flex items-center justify-center transition-colors pixel-corners text-text-primary shrink-0"
-            title="Back to Dashboard"
+            className="w-8 h-8 rounded-md border border-[var(--d-border)] bg-[var(--d-surface)] hover:bg-[var(--d-elevated)] hover:border-[var(--d-border-strong)] flex items-center justify-center transition-colors text-[var(--d-muted)] hover:text-[var(--d-text)] shrink-0"
+            title="Back to Projects"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
           </Link>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-              <span className="font-mono text-[10px] font-bold text-brand-dark bg-brand-soft px-2 py-0.5 border border-brand-primary/20 uppercase">
-                VAULT // {project.slug}
-              </span>
-              <span className="text-text-muted text-xs font-mono select-none hidden sm:inline">&bull;</span>
-              <span className="font-mono text-[11px] text-text-muted hidden sm:inline truncate max-w-[200px]" title={project.id}>
-                id: {project.id}
-              </span>
-            </div>
-            <h1 className="text-xl md:text-2xl font-display font-extrabold uppercase tracking-tight text-text-primary truncate">
+            <h1 className="text-lg md:text-xl font-semibold tracking-tight text-[var(--d-text)] truncate">
               {project.name}
             </h1>
+            <div className="flex items-center gap-2 mt-0.5 font-mono text-[11px] text-[var(--d-muted)]">
+              <span>{project.slug}</span>
+              <span className="hidden sm:inline opacity-40">/</span>
+              <span className="hidden sm:inline truncate max-w-[200px]" title={project.id}>
+                {project.id}
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Quick CLI copy widget */}
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-          <code className="text-xs text-brand-dark font-mono bg-brand-soft border border-brand-primary/20 px-2 py-1 pixel-corners select-all hidden lg:block">
+          <code className="text-[11px] text-[var(--d-muted)] font-mono bg-[var(--d-surface)] border border-[var(--d-border)] rounded px-2.5 py-1 select-all hidden lg:block">
             cloak-env init --project {project.slug}
           </code>
-          <CopyCliButton command={`cloak-env init --project ${project.slug}`} label="Copy CLI link" variant="compact" />
+          <CopyCliButton command={`cloak-env init --project ${project.slug}`} label="Copy CLI" variant="compact" />
         </div>
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="border-b border-border-primary flex items-center gap-1 overflow-x-auto select-none no-scrollbar">
+      <div className="border-b border-[var(--d-border)] flex items-center gap-1 overflow-x-auto select-none no-scrollbar">
         {tabs.map((tab) => (
           <Link
             key={tab.href}
             href={tab.href}
-            className={`font-mono text-xs font-bold uppercase px-3.5 py-2.5 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer border-b-2 -mb-[1px] ${
+            className={`text-xs font-medium px-3 py-2.5 transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer border-b-2 -mb-[1px] ${
               tab.active
-                ? "border-b-brand-primary text-brand-dark dark:text-brand-bright bg-bg-surface border-t border-x border-t-border-primary border-x-border-primary pixel-corners"
-                : "border-b-transparent text-text-secondary hover:text-text-primary hover:border-b-border-primary"
+                ? "border-b-[var(--d-accent)] text-[var(--d-text)]"
+                : "border-b-transparent text-[var(--d-muted)] hover:text-[var(--d-text)]"
             }`}
           >
-            <span className={tab.active ? "text-brand-primary" : "text-text-muted"}>
+            <span className={tab.active ? "text-[var(--d-accent)]" : "text-[var(--d-muted)]"}>
               {tab.icon}
             </span>
             <span>{tab.label}</span>
             {typeof tab.badge === "number" && (
-              <span className={`text-[10px] font-mono px-1.5 py-0.2 border pixel-corners ${
-                tab.active
-                  ? "bg-brand-soft text-brand-dark border-brand-primary/30"
-                  : "bg-bg-secondary text-text-muted border-border-primary"
-              }`}>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--d-elevated)] text-[var(--d-muted)] border border-[var(--d-border)] tabular-nums">
                 {tab.badge}
               </span>
             )}

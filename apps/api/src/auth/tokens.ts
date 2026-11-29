@@ -14,8 +14,11 @@ import { randomBytes, createHash } from 'node:crypto';
 export const JWT_ISSUER = 'cloak-env-api';
 export const JWT_AUDIENCE = 'cloak-env-client';
 
-const getJwtSecret = (): string =>
-  process.env.JWT_SECRET || 'fallback-dev-secret-do-not-use-in-prod';
+const getJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) throw new Error('JWT_SECRET is not configured securely');
+  return secret;
+};
 
 export type TokenType = 'web' | 'cli';
 
@@ -26,6 +29,7 @@ export interface TokenContext {
 
 export interface TokenPayload {
   userId: string;
+  role?: string;
   tokenType: TokenType;
   jti?: string;
   sessionId?: string;
@@ -37,11 +41,13 @@ export interface TokenPayload {
 export const generateAccessToken = (
   userId: string,
   tokenType: TokenType,
-  context?: TokenContext
+  context?: TokenContext,
+  role?: string
 ): string => {
   const jti = randomBytes(16).toString('hex');
   const payload: TokenPayload = {
     userId,
+    role: role || 'USER',
     tokenType,
     jti,
     ...(context?.sessionId && { sessionId: context.sessionId }),
@@ -54,11 +60,7 @@ export const generateAccessToken = (
     audience: JWT_AUDIENCE,
   };
 
-  // Web access tokens expire in 15 minutes with cookie refresh.
-  // CLI device tokens persist indefinitely on device (like GitHub CLI) until revoked by the user.
-  if (tokenType !== 'cli') {
-    options.expiresIn = '15m';
-  }
+  options.expiresIn = '15m';
 
   return jwt.sign(payload, getJwtSecret(), options);
 };

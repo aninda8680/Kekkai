@@ -27,18 +27,18 @@ export default async function ProjectMembersSettingsPage({
   if (!project) {
     return (
       <div className="max-w-4xl mx-auto py-20 text-center">
-        <div className="inline-block p-8 border-brutal bg-bg-surface shadow-brutal pixel-corners">
-          <h1 className="text-2xl font-display font-extrabold uppercase mb-4 text-text-primary">
-            Project Not Found
+        <div className="inline-block p-8 rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)]">
+          <h1 className="text-lg font-semibold mb-2 text-[var(--d-text)]">
+            Project not found
           </h1>
-          <p className="text-sm font-mono text-text-secondary mb-6">
+          <p className="text-xs text-[var(--d-muted)] mb-5">
             The requested vault does not exist or has been deleted.
           </p>
           <Link
             href="/dashboard"
-            className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-4 py-2 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white transition-all inline-block"
+            className="font-mono text-xs bg-[var(--d-elevated)] text-[var(--d-text)] px-3.5 py-2 rounded-md border border-[var(--d-border)] hover:border-[var(--d-border-strong)] transition-colors inline-block"
           >
-            &larr; Back to Dashboard
+            &larr; Back to Projects
           </Link>
         </div>
       </div>
@@ -47,12 +47,12 @@ export default async function ProjectMembersSettingsPage({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-primary">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--d-border)]">
         <div>
-          <h2 className="text-base font-display font-extrabold uppercase tracking-tight text-text-primary">
+          <h2 className="text-sm font-semibold text-[var(--d-text)]">
             Members &amp; Access Control
           </h2>
-          <p className="text-text-secondary text-xs font-sans mt-0.5">
+          <p className="text-[var(--d-muted)] text-xs mt-0.5">
             Manage vault collaborators, pending email invitations, and per-environment permissions.
           </p>
         </div>

@@ -55,7 +55,7 @@ function LoginForm() {
               <div className="mb-6">
                 <Link href="/" className="inline-flex items-center gap-2.5 mb-5 group">
                   <div className="w-5 h-5 bg-brand-primary pixel-corners group-hover:bg-brand-bright transition-colors" />
-                  <span className="font-display font-bold text-base tracking-tight uppercase text-text-primary">Cloak-Env</span>
+                  <span className="font-display font-bold text-base tracking-tight uppercase text-text-primary">Cloak</span>
                 </Link>
                 <div>
                   <div className="font-mono text-xs font-bold text-brand-dark bg-brand-soft uppercase tracking-widest mb-3 border border-brand-primary/20 px-2.5 py-1 inline-flex items-center gap-2">

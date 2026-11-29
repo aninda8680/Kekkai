@@ -3,7 +3,7 @@
  *
  * Priority:
  *  1. OS keychain (Windows Credential Manager / macOS Keychain / libsecret via `keytar`)
- *  2. File fallback (~/.cloak-env/credentials) with best-effort permissions + prominent warning
+ *  2. File fallback (~/.cloak-env/credentials) with enforced permissions + warning
  *
  * Non-secret data (API URL, active projectId/envId) stays in ~/.cloak-env/config.json always.
  * The config.json file never contains tokens or refresh tokens.
@@ -13,7 +13,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 
 const CONFIG_DIR = path.join(os.homedir(), '.cloak-env');
 const CRED_FILE = path.join(CONFIG_DIR, 'credentials');
@@ -77,7 +78,8 @@ async function keychainDelete(account: string): Promise<boolean> {
 // ─── File Fallback ────────────────────────────────────────────────────────
 
 function ensureCredDir(): void {
-  if (!fs.existsSync(CONFIG_DIR)) fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  if (!fs.existsSync(CONFIG_DIR)) fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') fs.chmodSync(CONFIG_DIR, 0o700);
 }
 
 function loadCredFile(): Record<string, string> {
@@ -87,20 +89,29 @@ function loadCredFile(): Record<string, string> {
 
 function saveCredFile(data: Record<string, string>): void {
   ensureCredDir();
-  fs.writeFileSync(CRED_FILE, JSON.stringify(data, null, 2));
-
-  // Best-effort permissions
+  const temp = `${CRED_FILE}.${crypto.randomBytes(8).toString('hex')}.tmp`;
   try {
-    if (process.platform === 'win32') {
-      // Windows: remove everyone else's access via icacls
-      const username = os.userInfo().username;
-      execSync(`icacls "${CRED_FILE}" /inheritance:r /grant:r "${username}:F" /deny Everyone:R`, {
-        stdio: 'pipe',
-      });
-    } else {
-      fs.chmodSync(CRED_FILE, 0o600);
+    const fd = fs.openSync(temp, 'wx', 0o600);
+    try {
+      secureCredentialPath(temp);
+      fs.writeFileSync(fd, JSON.stringify(data, null, 2));
+    } finally {
+      fs.closeSync(fd);
     }
-  } catch { /* permissions best-effort */ }
+    fs.renameSync(temp, CRED_FILE);
+  } catch (error) {
+    try { fs.unlinkSync(temp); } catch { /* file may not exist */ }
+    throw error;
+  }
+}
+
+function secureCredentialPath(filePath: string): void {
+    if (process.platform === 'win32') {
+      const username = os.userInfo().username;
+      execFileSync('icacls', [filePath, '/inheritance:r', '/grant:r', `${username}:F`], { stdio: 'ignore' });
+    } else {
+      fs.chmodSync(filePath, 0o600);
+    }
 }
 
 function fileGet(key: string): string | null {
@@ -124,7 +135,9 @@ function fileDelete(key: string): void {
 
 export async function storeAccessToken(token: string): Promise<void> {
   const ok = await keychainSet(ACCOUNT_ACCESS, token);
-  if (!ok) {
+  if (ok) {
+    if (fs.existsSync(CRED_FILE)) fileDelete(ACCOUNT_ACCESS);
+  } else {
     warnFileStorage();
     fileSet(ACCOUNT_ACCESS, token);
   }
@@ -138,7 +151,9 @@ export async function getAccessToken(): Promise<string | null> {
 
 export async function storeRefreshToken(token: string): Promise<void> {
   const ok = await keychainSet(ACCOUNT_REFRESH, token);
-  if (!ok) {
+  if (ok) {
+    if (fs.existsSync(CRED_FILE)) fileDelete(ACCOUNT_REFRESH);
+  } else {
     warnFileStorage();
     fileSet(ACCOUNT_REFRESH, token);
   }
@@ -153,6 +168,9 @@ export async function getRefreshToken(): Promise<string | null> {
 export async function clearCredentials(): Promise<void> {
   await keychainDelete(ACCOUNT_ACCESS);
   await keychainDelete(ACCOUNT_REFRESH);
+  if ((await keychainGet(ACCOUNT_ACCESS)) || (await keychainGet(ACCOUNT_REFRESH))) {
+    throw new Error('Could not clear OS keychain credentials');
+  }
   fileDelete(ACCOUNT_ACCESS);
   fileDelete(ACCOUNT_REFRESH);
 }
@@ -170,7 +188,7 @@ function warnFileStorage(): void {
 
   process.stderr.write(
     `\n⚠  CLOAK-ENV: keytar not available — storing credentials in ${CRED_FILE}\n` +
-    `   Best-effort file permissions applied, but OS keychain is more secure.\n` +
+    `   Restricted file permissions applied, but OS keychain is more secure.\n` +
     `   ${hint}\n\n`
   );
 }

@@ -72,153 +72,120 @@ export function CliSetupClient() {
   ];
 
   return (
-    <div className="space-y-6 md:space-y-8">
+    <div className="space-y-6">
       {/* ── Section 1: Authentication & Device Setup ── */}
-      <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-        <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center justify-between px-4">
-          <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <span className="text-[11px] font-mono text-text-muted ml-2">cli // terminal-authentication</span>
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[var(--d-border)] bg-[var(--d-elevated)] flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--d-text)]">
+              Terminal Authentication
+            </h2>
+            <p className="text-[11px] text-[var(--d-muted)] mt-0.5">
+              RFC 8628 OAuth Device Flow &mdash; no passwords or long-lived credentials stored in plain text.
+            </p>
           </div>
-          <span className="font-mono text-[10px] text-brand-dark bg-brand-soft border border-brand-primary/20 px-2 py-0.5 pixel-corners uppercase font-bold">
-            STEP 1: AUTH
+          <span className="font-mono text-[10px] text-[var(--d-accent)] bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] px-2 py-0.5 rounded">
+            Step 1
           </span>
         </div>
 
-        <div className="p-5 sm:p-6 md:p-8 space-y-6">
-          <div>
-            <h2 className="text-base sm:text-lg font-display font-extrabold uppercase tracking-tight text-text-primary mb-1">
-              Terminal Authentication
-            </h2>
-            <p className="text-text-secondary text-xs sm:text-sm font-sans leading-relaxed">
-              Login to your CLOAK-ENV account from any terminal or CI/CD environment. The CLI uses secure device codes—no passwords or long-lived credentials stored in plain text.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {authCommands.map((item, idx) => {
-              const key = `auth_${idx}`;
-              return (
-                <div
-                  key={key}
-                  className="p-4 bg-bg-primary border border-border-primary pixel-corners flex flex-col justify-between space-y-3"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-mono text-xs font-bold uppercase text-text-primary">{item.label}</span>
-                      {item.tag && (
-                        <span className="font-mono text-[9px] font-bold text-brand-dark bg-brand-soft border border-brand-primary/20 px-1.5 py-0.5 pixel-corners uppercase">
-                          {item.tag}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-text-secondary font-sans leading-normal">{item.description}</p>
-                  </div>
-
-                  <div className="bg-bg-secondary border border-border-primary p-2.5 flex items-center justify-between gap-2 font-mono text-xs pixel-corners">
-                    <code className="text-brand-dark dark:text-brand-bright truncate select-all">{item.command}</code>
-                    <CopyCliButton command={item.command} label="Copy" variant="compact" />
-                  </div>
+        <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {authCommands.map((item, idx) => (
+            <div
+              key={`auth_${idx}`}
+              className="p-4 bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md flex flex-col justify-between gap-3"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-xs font-medium text-[var(--d-text)]">{item.label}</span>
+                  {item.tag && (
+                    <span className="font-mono text-[10px] text-[var(--d-accent)] bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] px-1.5 py-0.5 rounded">
+                      {item.tag}
+                    </span>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+                <p className="text-[11px] text-[var(--d-muted)] leading-relaxed">{item.description}</p>
+              </div>
+
+              <div className="bg-[var(--d-surface)] border border-[var(--d-border)] px-3 py-2 rounded flex items-center justify-between gap-2 font-mono text-xs">
+                <code className="text-[var(--d-accent)] truncate select-all">$ {item.command}</code>
+                <CopyCliButton command={item.command} label="Copy" variant="compact" />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
       {/* ── Section 2: Vault Configuration & Runtime Commands ── */}
-      <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-        <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center justify-between px-4">
-          <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <span className="text-[11px] font-mono text-text-muted ml-2">vault // runtime-commands</span>
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[var(--d-border)] bg-[var(--d-elevated)] flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--d-text)]">
+              Vault Configuration &amp; Runtime Injection
+            </h2>
+            <p className="text-[11px] text-[var(--d-muted)] mt-0.5">
+              Inject decrypted variables straight into process memory without writing <code className="font-mono text-[var(--d-text)]">.env</code> files to disk.
+            </p>
           </div>
-          <span className="font-mono text-[10px] text-brand-dark bg-brand-soft border border-brand-primary/20 px-2 py-0.5 pixel-corners uppercase font-bold">
-            STEP 2: RUNTIME
+          <span className="font-mono text-[10px] text-[var(--d-accent)] bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] px-2 py-0.5 rounded">
+            Step 2
           </span>
         </div>
 
-        <div className="p-5 sm:p-6 md:p-8 space-y-6">
-          <div>
-            <h2 className="text-base sm:text-lg font-display font-extrabold uppercase tracking-tight text-text-primary mb-1">
-              Vault Configuration & Secret Injection
-            </h2>
-            <p className="text-text-secondary text-xs sm:text-sm font-sans leading-relaxed">
-              Run applications with environment variables injected straight into process memory without ever creating vulnerable <code className="text-text-primary font-mono bg-bg-secondary px-1 border border-border-primary">.env</code> files on your filesystem.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            {vaultCommands.map((item, idx) => {
-              const key = `vault_${idx}`;
-              return (
-                <div
-                  key={key}
-                  className="p-4 bg-bg-primary border border-border-primary pixel-corners flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1 max-w-xl">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold uppercase text-text-primary">{item.label}</span>
-                      {item.tag && (
-                        <span className="font-mono text-[9px] font-bold text-brand-dark bg-brand-soft border border-brand-primary/20 px-1.5 py-0.5 pixel-corners uppercase">
-                          {item.tag}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-text-secondary font-sans">{item.description}</p>
-                  </div>
-
-                  <div className="bg-bg-secondary border border-border-primary p-2.5 flex items-center justify-between gap-3 font-mono text-xs pixel-corners min-w-[280px]">
-                    <code className="text-brand-dark dark:text-brand-bright truncate select-all">{item.command}</code>
-                    <CopyCliButton command={item.command} label="Copy" variant="compact" />
-                  </div>
+        <div className="divide-y divide-[var(--d-border)]">
+          {vaultCommands.map((item, idx) => (
+            <div
+              key={`vault_${idx}`}
+              className="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[var(--d-elevated)] transition-colors"
+            >
+              <div className="space-y-0.5 max-w-xl">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-[var(--d-text)]">{item.label}</span>
+                  {item.tag && (
+                    <span className="font-mono text-[10px] text-[var(--d-accent)] bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] px-1.5 py-0.5 rounded">
+                      {item.tag}
+                    </span>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+                <p className="text-[11px] text-[var(--d-muted)]">{item.description}</p>
+              </div>
+
+              <div className="bg-[var(--d-bg)] border border-[var(--d-border)] px-3 py-2 rounded flex items-center justify-between gap-3 font-mono text-xs md:min-w-[300px]">
+                <code className="text-[var(--d-accent)] truncate select-all">$ {item.command}</code>
+                <CopyCliButton command={item.command} label="Copy" variant="compact" />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
       {/* ── Section 3: Architecture & Security Guarantees ── */}
-      <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-        <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-          <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-          <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-          <span className="text-[11px] font-mono text-text-muted ml-2">architecture // security-guarantees</span>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-px rounded-lg border border-[var(--d-border)] bg-[var(--d-border)] overflow-hidden">
+        <div className="p-4 bg-[var(--d-surface)] space-y-1.5">
+          <span className="font-mono text-[11px] font-medium text-[var(--d-accent)] block">
+            01. Never on disk
+          </span>
+          <p className="text-xs text-[var(--d-muted)] leading-relaxed">
+            Secrets are retrieved over authenticated TLS sessions and injected only into child process memory.
+          </p>
         </div>
 
-        <div className="p-5 sm:p-6 md:p-8 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 bg-bg-secondary border border-border-primary pixel-corners space-y-2">
-            <span className="font-mono text-xs font-bold text-brand-dark uppercase block">
-              1. Never On Disk
-            </span>
-            <p className="text-[11px] text-text-secondary font-sans leading-relaxed">
-              Secrets are retrieved via authenticated TLS sessions and injected only into child process memory. No plaintext values exist on disk.
-            </p>
-          </div>
+        <div className="p-4 bg-[var(--d-surface)] space-y-1.5">
+          <span className="font-mono text-[11px] font-medium text-[var(--d-accent)] block">
+            02. Device fingerprint
+          </span>
+          <p className="text-xs text-[var(--d-muted)] leading-relaxed">
+            Each terminal session requires an authorized device token. Revoke device access anytime from Settings.
+          </p>
+        </div>
 
-          <div className="p-4 bg-bg-secondary border border-border-primary pixel-corners space-y-2">
-            <span className="font-mono text-xs font-bold text-brand-dark uppercase block">
-              2. Device Fingerprint
-            </span>
-            <p className="text-[11px] text-text-secondary font-sans leading-relaxed">
-              Each terminal session requires an authorized device token. Revoke device access immediately from Settings at any time.
-            </p>
-          </div>
-
-          <div className="p-4 bg-bg-secondary border border-border-primary pixel-corners space-y-2">
-            <span className="font-mono text-xs font-bold text-brand-dark uppercase block">
-              3. Chained Audit Hash
-            </span>
-            <p className="text-[11px] text-text-secondary font-sans leading-relaxed">
-              Every secret read, write, and injection is immutably logged with SHA-256 cryptographic chain verification for full compliance.
-            </p>
-          </div>
+        <div className="p-4 bg-[var(--d-surface)] space-y-1.5">
+          <span className="font-mono text-[11px] font-medium text-[var(--d-accent)] block">
+            03. Chained audit hash
+          </span>
+          <p className="text-xs text-[var(--d-muted)] leading-relaxed">
+            Every secret read, write, and injection is immutably logged with SHA-256 chain verification.
+          </p>
         </div>
       </div>
     </div>

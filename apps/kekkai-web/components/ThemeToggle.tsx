@@ -71,7 +71,7 @@ export function ThemeToggle({ className = '', compact = false }: ThemeToggleProp
       <button
         type="button"
         aria-label="Toggle theme"
-        className={`h-8 px-2.5 bg-bg-surface border border-border-primary text-text-secondary font-mono text-xs flex items-center gap-1.5 pixel-corners opacity-0 pointer-events-none ${className}`}
+        className={`h-8 px-2.5 rounded-md bg-[var(--d-elevated)] border border-[var(--d-border)] text-[var(--d-muted)] font-mono text-xs flex items-center gap-1.5 opacity-0 pointer-events-none ${className}`}
       >
         <span className="w-3.5 h-3.5" />
       </button>
@@ -85,34 +85,32 @@ export function ThemeToggle({ className = '', compact = false }: ThemeToggleProp
       type="button"
       onClick={toggleTheme}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={isDark ? 'Switch to light mode (white background, black text)' : 'Switch to dark mode (black background, white text)'}
-      className={`h-8 px-2 sm:px-2.5 bg-bg-surface hover:bg-bg-secondary text-text-secondary hover:text-text-primary border border-border-primary hover:border-brand-primary/50 transition-all font-mono text-xs font-bold uppercase flex items-center gap-1.5 pixel-corners cursor-pointer active:translate-y-0.5 select-none ${className}`}
+      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className={`h-8 px-2.5 rounded-md bg-[var(--d-elevated)] hover:bg-[var(--d-surface)] text-[var(--d-muted)] hover:text-[var(--d-text)] border border-[var(--d-border)] hover:border-[var(--d-border-strong)] transition-colors font-mono text-[11px] flex items-center gap-1.5 cursor-pointer select-none ${className}`}
     >
       {isDark ? (
         <>
-          {/* Sun icon for dark mode (click to switch to light) */}
-          <svg className="w-3.5 h-3.5 text-accent-yellow" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-3.5 h-3.5 text-amber-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2}
+              strokeWidth={1.8}
               d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
             />
           </svg>
-          {!compact && <span className="hidden sm:inline text-[11px] tracking-wider">LIGHT</span>}
+          {!compact && <span className="hidden sm:inline">Light</span>}
         </>
       ) : (
         <>
-          {/* Moon icon for light mode (click to switch to dark) */}
-          <svg className="w-3.5 h-3.5 text-brand-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-3.5 h-3.5 text-[var(--d-accent)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2}
+              strokeWidth={1.8}
               d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
             />
           </svg>
-          {!compact && <span className="hidden sm:inline text-[11px] tracking-wider">DARK</span>}
+          {!compact && <span className="hidden sm:inline">Dark</span>}
         </>
       )}
     </button>

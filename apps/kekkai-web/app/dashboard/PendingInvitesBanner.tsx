@@ -60,24 +60,23 @@ export function PendingInvitesBanner({ initialInvites }: { initialInvites: Pendi
   };
 
   return (
-    <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners p-4 md:p-5 border-l-4 border-l-brand-primary space-y-3">
+    <div className="rounded-lg border border-[var(--d-accent-border)] bg-[var(--d-surface)] p-4 md:p-5 space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-brand-primary animate-pulse" />
-          <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-brand-dark">
-            Incoming Team Invitations ({invites.length})
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--d-accent)]" />
+          <h3 className="text-xs font-medium text-[var(--d-accent)]">
+            Pending invitations ({invites.length})
           </h3>
         </div>
-        <span className="font-mono text-[10px] text-text-muted uppercase">Website Notification</span>
       </div>
 
       {error && (
-        <div className="p-2.5 bg-red-500/10 border border-red-500/30 text-red-500 font-mono text-xs pixel-corners">
+        <div className="p-2.5 bg-red-500/10 border border-red-500/30 text-red-400 font-mono text-xs rounded">
           {error}
         </div>
       )}
 
-      <div className="divide-y divide-border-primary/60">
+      <div className="divide-y divide-[var(--d-border)]">
         {invites.map((inv) => {
           const isLoading = loadingId === inv.id;
           return (
@@ -87,20 +86,20 @@ export function PendingInvitesBanner({ initialInvites }: { initialInvites: Pendi
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-display font-extrabold text-sm md:text-base text-text-primary uppercase tracking-tight">
+                  <span className="font-semibold text-sm text-[var(--d-text)]">
                     {inv.project.name}
                   </span>
-                  <span className="px-2 py-0.5 text-[10px] font-bold uppercase bg-brand-soft text-brand-dark border border-brand-primary/20 pixel-corners">
+                  <span className="px-2 py-0.5 text-[10px] font-mono uppercase bg-[var(--d-accent-soft)] text-[var(--d-accent)] border border-[var(--d-accent-border)] rounded">
                     {inv.role}
                   </span>
                 </div>
-                <p className="text-xs text-text-secondary mt-0.5 font-sans">
+                <p className="text-xs text-[var(--d-muted)] mt-0.5">
                   Invited by{' '}
-                  <span className="font-mono font-bold text-text-primary">
+                  <span className="font-mono text-[var(--d-text)]">
                     {inv.invitedBy?.username || inv.invitedBy?.email || 'Project Administrator'}
                   </span>
                   {' · '}
-                  <span className="text-text-muted">Expires {new Date(inv.expiresAt).toLocaleDateString()}</span>
+                  <span>Expires {new Date(inv.expiresAt).toLocaleDateString()}</span>
                 </p>
               </div>
 
@@ -109,15 +108,15 @@ export function PendingInvitesBanner({ initialInvites }: { initialInvites: Pendi
                   type="button"
                   disabled={isLoading}
                   onClick={() => handleAccept(inv.id)}
-                  className="font-mono text-xs font-bold uppercase bg-brand-primary hover:bg-brand-bright text-white px-3.5 py-1.5 border-brutal shadow-xs active:translate-y-0.5 pixel-corners cursor-pointer transition-all disabled:opacity-50"
+                  className="text-xs font-medium bg-[var(--d-accent)] text-[var(--d-accent-fg)] hover:opacity-90 px-3.5 py-1.5 rounded-md cursor-pointer transition-opacity disabled:opacity-50"
                 >
-                  {isLoading ? 'Accepting...' : 'Accept Invitation →'}
+                  {isLoading ? 'Accepting...' : 'Accept'}
                 </button>
                 <button
                   type="button"
                   disabled={isLoading}
                   onClick={() => handleDecline(inv.id)}
-                  className="font-mono text-xs uppercase bg-bg-secondary hover:bg-bg-primary text-text-secondary hover:text-text-primary px-3 py-1.5 border border-border-primary pixel-corners cursor-pointer transition-all disabled:opacity-50"
+                  className="text-xs bg-[var(--d-elevated)] hover:bg-[var(--d-bg)] text-[var(--d-muted)] hover:text-[var(--d-text)] px-3 py-1.5 rounded-md border border-[var(--d-border)] cursor-pointer transition-colors disabled:opacity-50"
                 >
                   Decline
                 </button>

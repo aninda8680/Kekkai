@@ -2,7 +2,7 @@
 # Build context: repository root (.)
 
 # ── Stage 1: Build stage ─────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:22.23.5-alpine3.24 AS builder
 
 WORKDIR /app
 
@@ -10,13 +10,15 @@ WORKDIR /app
 RUN apk add --no-cache python3 make g++ libc6-compat openssl
 
 # Copy monorepo manifests
-COPY package.json package-lock.json tsconfig.base.json ./
+COPY package.json package-lock.json tsconfig.base.json prisma.config.ts ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
+COPY apps/kekkai-web/package.json ./apps/kekkai-web/
+COPY packages/cli/package.json ./packages/cli/
 COPY prisma ./prisma/
 
 # Install workspace dependencies
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
 # Copy sources
 COPY packages/shared ./packages/shared
@@ -30,7 +32,7 @@ RUN npm run build -w cloak-env-shared
 RUN npm run build -w @cloak-env/api
 
 # ── Stage 2: Production runner ──────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:22.23.5-alpine3.24 AS runner
 
 WORKDIR /app
 
@@ -44,14 +46,15 @@ RUN apk add --no-cache openssl libc6-compat wget
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
-COPY prisma ./prisma/
+COPY apps/kekkai-web/package.json ./apps/kekkai-web/
+COPY packages/cli/package.json ./packages/cli/
 
-# Install production dependencies only and generate client
-RUN npm ci --omit=dev --ignore-scripts && \
-    npx prisma generate --schema=prisma/schema.prisma && \
+# Install only the API's runtime workspaces. Prisma Client was generated in builder.
+RUN npm ci --omit=dev --workspace=@cloak-env/api --workspace=cloak-env-shared --include-workspace-root=false --no-audit --no-fund && \
     npm cache clean --force
 
 # Copy built artifacts from builder stage
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 
@@ -63,6 +66,6 @@ USER node
 EXPOSE 4000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:4000/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://localhost:4000/readyz || exit 1
 
 CMD ["node", "apps/api/dist/server.js"]

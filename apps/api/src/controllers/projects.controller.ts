@@ -26,8 +26,20 @@ export const getProjects = async (req: AuthRequest, res: Response) => {
     where: {
       OR: [{ ownerId: userId }, { members: { some: { userId } } }],
     },
-    include: {
-      environments: { include: { _count: { select: { secrets: true } } } },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      ownerId: true,
+      createdAt: true,
+      updatedAt: true,
+      environments: {
+        select: {
+          id: true,
+          name: true,
+          _count: { select: { secrets: { where: { deletedAt: null } } } },
+        },
+      },
       _count: { select: { members: true } },
     },
     orderBy: { createdAt: 'desc' },
@@ -201,7 +213,7 @@ export const checkProjectAccess = async (req: AuthRequest, res: Response) => {
   const project = await prisma.project.findFirst({
     where: { OR: [{ id: projectId }, { slug: projectId }] },
   });
-  if (!project) return res.status(404).json({ error: 'Project not found' });
+  if (!project) return res.json({ isMember: false, hasPendingInvite: false });
 
   const host = (process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
   const membership = await getProjectMembership(user.id, project.id);
@@ -228,10 +240,6 @@ export const checkProjectAccess = async (req: AuthRequest, res: Response) => {
   return res.json({
     isMember: false,
     hasPendingInvite: Boolean(invite),
-    projectId: project.id,
-    projectName: project.name,
-    projectSlug: project.slug,
-    webUrl: `${host}/dashboard/projects/${project.id}`,
   });
 };
 

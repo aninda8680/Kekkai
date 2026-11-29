@@ -11,8 +11,6 @@
 import rateLimit from 'express-rate-limit';
 import { Request, Response } from 'express';
 
-type TokenType = 'web' | 'cli' | 'service' | undefined;
-
 function keyGenerator(req: Request & { user?: { id: string; tokenType?: string } }): string {
   const ip = req.ip || 'unknown';
   if (req.user?.id) {
@@ -27,17 +25,22 @@ function serviceKeyGenerator(req: Request & { user?: { id: string } }): string {
   return `ip:${req.ip || 'unknown'}`;
 }
 
-// Store factory — uses Redis when REDIS_URL is present, memory otherwise
+// Production requires a shared store; a Redis outage fails requests closed.
+let redisClient: {
+  ping: () => Promise<string>;
+  quit: () => Promise<void>;
+  disconnect: () => Promise<void>;
+  isOpen?: boolean;
+} | null = null;
+
 function createStore() {
+  if (process.env.NODE_ENV === 'test') return { store: undefined, ready: Promise.resolve() };
   const redisUrl = process.env.REDIS_URL;
   if (!redisUrl) {
     if (process.env.NODE_ENV === 'production') {
-      process.stderr.write(
-        '[WARN] REDIS_URL not set in production — rate limiter using in-memory store. ' +
-        'This resets on deploy and does not span instances. Set REDIS_URL (Upstash recommended).\n'
-      );
+      throw new Error('REDIS_URL is required for production rate limiting');
     }
-    return undefined; // express-rate-limit defaults to in-memory
+    return { store: undefined, ready: Promise.resolve() };
   }
 
   // Dynamic import for optional Redis dependency (redis package v4+)
@@ -46,18 +49,76 @@ function createStore() {
     const { createClient } = require('redis');
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { RedisStore } = require('rate-limit-redis');
-    const client = createClient({ url: redisUrl });
-    client.connect().catch((err: Error) => {
-      process.stderr.write(`[WARN] Redis rate limiter connection failed: ${err.message}\n`);
+    let initialConnected = false;
+    const client = createClient({
+      url: redisUrl,
+      pingInterval: 60_000,
+      disableOfflineQueue: true,
+      socket: {
+        connectTimeout: 3000,
+        reconnectStrategy: (retries: number) => {
+          if (!initialConnected && retries >= 2) {
+            return new Error('Redis initial connection failed');
+          }
+          if (retries >= 10) {
+            return new Error('Redis reconnect limit exceeded');
+          }
+          return Math.min(retries * 200, 3000);
+        },
+      },
     });
-    return new RedisStore({ sendCommand: (...args: string[]) => client.sendCommand(args) });
+    client.on('ready', () => {
+      initialConnected = true;
+    });
+    client.on('error', () => { /* readiness and store operations fail closed */ });
+    redisClient = client;
+    const ready = client.connect().then(() => {
+      initialConnected = true;
+    });
+    return {
+      store: new RedisStore({
+        sendCommand: async (...args: string[]) => {
+          await ready;
+          return client.sendCommand(args);
+        },
+      }),
+      ready,
+    };
   } catch {
-    process.stderr.write('[WARN] rate-limit-redis not installed — using in-memory store. Run: npm i rate-limit-redis redis\n');
-    return undefined;
+    if (process.env.NODE_ENV === 'production') throw new Error('Redis rate limiter initialization failed');
+    return { store: undefined, ready: Promise.resolve() };
   }
 }
 
-const store = createStore();
+const { store, ready } = createStore();
+export async function assertRateLimitStoreReady(): Promise<void> { await ready; }
+
+export async function pingRateLimitStore(): Promise<boolean> {
+  if (process.env.NODE_ENV !== 'production') return true;
+  if (!redisClient) return false;
+  try {
+    const res = await Promise.race([
+      redisClient.ping(),
+      new Promise<string>((_, reject) => setTimeout(() => reject(new Error('Redis ping timeout')), 2000)),
+    ]);
+    return res === 'PONG';
+  } catch {
+    return false;
+  }
+}
+
+export async function closeRateLimitStore(): Promise<void> {
+  if (!redisClient) return;
+  try {
+    if (redisClient.isOpen) {
+      await redisClient.quit();
+    }
+  } catch {
+    try {
+      await redisClient.disconnect();
+    } catch { /* ignore on shutdown */ }
+  }
+}
 
 const sharedOpts = {
   windowMs: 15 * 60 * 1000,

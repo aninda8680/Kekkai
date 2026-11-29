@@ -62,35 +62,27 @@ export function TokensClient({ projectId, initialTokens, environments }: {
       {/* New Token Result Modal */}
       {newToken && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-          <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners max-w-lg w-full overflow-hidden">
-            <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-              <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-              <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-              <span className="text-[11px] font-mono text-text-muted ml-2">token // generated</span>
-            </div>
-
+          <div className="rounded-lg border border-[var(--d-border-strong)] bg-[var(--d-surface)] shadow-2xl max-w-lg w-full overflow-hidden">
             <div className="p-6">
-              <h3 className="text-xl font-display font-extrabold uppercase text-text-primary mb-2">
-                Token Created: {newToken.name}
+              <h3 className="text-base font-semibold text-[var(--d-text)] mb-2">
+                Token created: <span className="font-mono text-[var(--d-accent)]">{newToken.name}</span>
               </h3>
               
-              <div className="bg-brand-soft border border-brand-primary/20 text-brand-dark p-4 pixel-corners text-xs font-mono mb-4 flex gap-3">
-                <span className="font-bold text-brand-primary text-sm">!</span>
-                <p>Copy this token now. For security reasons, <strong>it will never be displayed again</strong>.</p>
+              <div className="bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] text-[var(--d-accent)] p-3 rounded-md text-xs mb-4">
+                Copy this token now. For security reasons, it will not be displayed again.
               </div>
 
-              <div className="bg-bg-primary border border-border-primary p-3 font-mono text-xs text-text-primary mb-6 select-all pixel-corners flex items-center justify-between gap-3">
+              <div className="bg-[var(--d-bg)] border border-[var(--d-border)] p-3 font-mono text-xs text-[var(--d-text)] mb-5 select-all rounded-md flex items-center justify-between gap-3">
                 <span className="break-all">{newToken.token}</span>
-                <CopyCliButton command={newToken.token} label="Copy Token" variant="compact" />
+                <CopyCliButton command={newToken.token} label="Copy" variant="compact" />
               </div>
 
               <div className="flex justify-end">
                 <button
                   onClick={() => setNewToken(null)}
-                  className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-5 py-2.5 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white transition-all cursor-pointer"
+                  className="text-xs font-medium bg-[var(--d-accent)] text-[var(--d-accent-fg)] px-4 py-2 rounded-md hover:opacity-90 transition-opacity cursor-pointer"
                 >
-                  I have copied it securely
+                  Done
                 </button>
               </div>
             </div>
@@ -112,150 +104,136 @@ export function TokensClient({ projectId, initialTokens, environments }: {
       {!isCreating ? (
         <button
           onClick={() => setIsCreating(true)}
-          className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-4 py-2.5 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white transition-all flex items-center gap-2 cursor-pointer"
+          className="text-xs font-medium bg-[var(--d-accent)] text-[var(--d-accent-fg)] px-3.5 py-2 rounded-md hover:opacity-90 transition-opacity flex items-center gap-1.5 cursor-pointer"
         >
-          <span className="text-sm">+</span>
-          Create Service Token
+          <span>+</span>
+          Create service token
         </button>
       ) : (
-        <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-          <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-            <span className="text-[11px] font-mono text-text-muted ml-2">token // new-credential</span>
-          </div>
+        <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-5">
+          <h3 className="text-sm font-semibold text-[var(--d-text)] mb-4">
+            Create service token
+          </h3>
+          <form onSubmit={handleCreate} className="space-y-4 max-w-md">
+            <div>
+              <label className="block text-xs text-[var(--d-muted)] mb-1.5">Token name</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. github-actions-prod"
+                className="w-full bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-[var(--d-text)] font-mono text-xs focus:outline-none focus:border-[var(--d-accent)]"
+                required
+                pattern="^[a-zA-Z0-9_-]+$"
+                title="Alphanumeric, hyphens, and underscores only"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[var(--d-muted)] mb-1.5">Environment scope</label>
+              <select
+                value={environmentId}
+                onChange={(e) => setEnvironmentId(e.target.value)}
+                className="w-full bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-[var(--d-text)] font-mono text-xs focus:outline-none focus:border-[var(--d-accent)]"
+                required
+              >
+                {environments.map(env => (
+                  <option key={env.id} value={env.id}>{env.name}</option>
+                ))}
+              </select>
+              <p className="text-[11px] text-[var(--d-muted)] mt-1">Read-only access scoped to this environment.</p>
+            </div>
+            <div>
+              <label className="block text-xs text-[var(--d-muted)] mb-1.5">Expiration (days)</label>
+              <input
+                type="number"
+                min="1"
+                max="90"
+                value={ttlDays}
+                onChange={(e) => setTtlDays(parseInt(e.target.value))}
+                className="w-full bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-[var(--d-text)] font-mono text-xs focus:outline-none focus:border-[var(--d-accent)]"
+                required
+              />
+              <p className="text-[11px] text-[var(--d-muted)] mt-1">Maximum 90 days.</p>
+            </div>
+            
+            {error && <p className="text-red-400 font-mono text-xs">{error}</p>}
 
-          <div className="p-6">
-            <h3 className="text-lg font-display font-extrabold uppercase text-text-primary mb-4">
-              Create New Service Token
-            </h3>
-            <form onSubmit={handleCreate} className="space-y-4 max-w-md">
-              <div>
-                <label className="block text-xs font-mono font-bold uppercase text-text-secondary mb-1">Token Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. github-actions-prod"
-                  className="w-full bg-bg-primary border border-border-primary px-3 py-2 text-text-primary font-mono text-xs focus:outline-none focus:border-brand-primary pixel-corners"
-                  required
-                  pattern="^[a-zA-Z0-9_-]+$"
-                  title="Alphanumeric, hyphens, and underscores only"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-mono font-bold uppercase text-text-secondary mb-1">Environment Scope</label>
-                <select
-                  value={environmentId}
-                  onChange={(e) => setEnvironmentId(e.target.value)}
-                  className="w-full bg-bg-primary border border-border-primary px-3 py-2 text-text-primary font-mono text-xs focus:outline-none focus:border-brand-primary pixel-corners"
-                  required
-                >
-                  {environments.map(env => (
-                    <option key={env.id} value={env.id}>{env.name}</option>
-                  ))}
-                </select>
-                <p className="text-[11px] font-mono text-text-muted mt-1">Token will only have read access to this environment.</p>
-              </div>
-              <div>
-                <label className="block text-xs font-mono font-bold uppercase text-text-secondary mb-1">Expiration (Days)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="90"
-                  value={ttlDays}
-                  onChange={(e) => setTtlDays(parseInt(e.target.value))}
-                  className="w-full bg-bg-primary border border-border-primary px-3 py-2 text-text-primary font-mono text-xs focus:outline-none focus:border-brand-primary pixel-corners"
-                  required
-                />
-                <p className="text-[11px] font-mono text-text-muted mt-1">Maximum 90 days. Short-lived tokens are more secure.</p>
-              </div>
-              
-              {error && <p className="text-accent-red font-mono text-xs">{error}</p>}
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => { setIsCreating(false); setError(''); }}
-                  className="px-4 py-2 font-mono text-xs text-text-secondary hover:text-text-primary border border-border-primary bg-bg-surface pixel-corners cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-4 py-2 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white disabled:opacity-50 transition-all cursor-pointer"
-                >
-                  {loading ? 'Creating...' : 'Create Token'}
-                </button>
-              </div>
-            </form>
-          </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => { setIsCreating(false); setError(''); }}
+                className="px-3.5 py-1.5 text-xs text-[var(--d-muted)] hover:text-[var(--d-text)] border border-[var(--d-border)] bg-[var(--d-elevated)] rounded-md cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading}
+                className="text-xs font-medium bg-[var(--d-accent)] text-[var(--d-accent-fg)] px-4 py-1.5 rounded-md hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+              >
+                {loading ? 'Creating...' : 'Create token'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
       {/* Token List */}
-      <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-        <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center px-4 gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-          <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-          <div className="w-2.5 h-2.5 rounded-full bg-border-primary"></div>
-          <span className="text-[11px] font-mono text-text-muted ml-2">tokens // active-credentials</span>
-        </div>
-
-        <table className="w-full text-left text-sm">
-          <thead className="bg-bg-secondary border-b border-border-primary text-text-secondary font-mono uppercase text-xs">
-            <tr>
-              <th className="px-6 py-3 font-bold">Name</th>
-              <th className="px-6 py-3 font-bold">Environment</th>
-              <th className="px-6 py-3 font-bold">Expires</th>
-              <th className="px-6 py-3 font-bold">Last Used</th>
-              <th className="px-6 py-3 font-bold text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border-primary text-text-primary">
-            {tokens.length === 0 ? (
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[var(--d-elevated)] border-b border-[var(--d-border)] text-[var(--d-muted)] font-mono text-[11px]">
               <tr>
-                <td colSpan={5} className="px-6 py-8 text-center text-text-secondary font-mono text-xs">
-                  No active service tokens.
-                </td>
+                <th className="px-5 py-3 font-medium">Name</th>
+                <th className="px-5 py-3 font-medium">Environment</th>
+                <th className="px-5 py-3 font-medium">Expires</th>
+                <th className="px-5 py-3 font-medium">Last Used</th>
+                <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
-            ) : (
-              tokens.map((token) => (
-                <tr key={token.id} className="hover:bg-bg-secondary/40 transition-colors">
-                  <td className="px-6 py-4 font-mono font-bold text-xs text-text-primary">{token.name}</td>
-                  <td className="px-6 py-4">
-                    <span className="bg-brand-soft border border-brand-primary/20 text-brand-dark px-2 py-0.5 pixel-corners text-xs font-mono uppercase">
-                      {token.environmentName}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 font-mono text-xs text-text-secondary">
-                    {new Date(token.expiresAt).toLocaleDateString()}
-                    {new Date(token.expiresAt) < new Date() && (
-                      <span className="ml-2 text-accent-red font-bold">Expired</span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-xs font-mono text-text-secondary">
-                    {token.lastUsedAt ? (
-                      <span title={token.lastIp || 'unknown IP'}>
-                        {new Date(token.lastUsedAt).toLocaleDateString()}
-                      </span>
-                    ) : 'Never'}
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <button
-                      onClick={() => setTokenToRevoke(token)}
-                      className="font-mono text-xs font-bold uppercase text-accent-red hover:underline cursor-pointer"
-                    >
-                      Revoke
-                    </button>
+            </thead>
+            <tbody className="divide-y divide-[var(--d-border)] text-[var(--d-text)]">
+              {tokens.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-10 text-center text-[var(--d-muted)] font-mono text-xs">
+                    No active service tokens.
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                tokens.map((token) => (
+                  <tr key={token.id} className="hover:bg-[var(--d-elevated)] transition-colors">
+                    <td className="px-5 py-3.5 font-mono font-medium text-[var(--d-text)]">{token.name}</td>
+                    <td className="px-5 py-3.5">
+                      <span className="bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] text-[var(--d-accent)] px-2 py-0.5 rounded text-[11px] font-mono">
+                        {token.environmentName}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-[var(--d-muted)] tabular-nums">
+                      {new Date(token.expiresAt).toLocaleDateString()}
+                      {new Date(token.expiresAt) < new Date() && (
+                        <span className="ml-2 text-red-400">Expired</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-[var(--d-muted)] tabular-nums">
+                      {token.lastUsedAt ? (
+                        <span title={token.lastIp || 'unknown IP'}>
+                          {new Date(token.lastUsedAt).toLocaleDateString()}
+                        </span>
+                      ) : 'Never'}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <button
+                        onClick={() => setTokenToRevoke(token)}
+                        className="font-mono text-xs text-red-400 hover:underline cursor-pointer"
+                      >
+                        Revoke
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

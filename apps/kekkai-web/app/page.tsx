@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CopyPill } from "@/components/marketing/CopyPill";
 import { DashboardPreview } from "@/components/marketing/DashboardPreview";
-import { DiskMemory } from "@/components/marketing/DiskMemory";
+import { EnvironmentPerimeter } from "@/components/marketing/EnvironmentPerimeter";
 import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { Reveal, SectionLabel } from "@/components/marketing/Reveal";
 import { RoleMatrix } from "@/components/marketing/RoleMatrix";
@@ -70,13 +70,13 @@ export default function Home() {
               <span>Your disk, clean.</span>
             </h1>
             <p className="mt-8 max-w-2xl text-base leading-7 text-[#8A8A8F] md:text-lg">
-              Kekkai replaces .env files with an encrypted vault and injects
+              Cloak replaces .env files with an encrypted vault and injects
               secrets straight into process memory. Open source, runs on your
               infrastructure.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link className="action-primary" href="/register">Get started</Link>
-              <Link className="action-ghost" href="/dashboard/cli">
+              <Link className="action-ghost" href="/cli">
                 Read the CLI docs <span aria-hidden>→</span>
               </Link>
             </div>
@@ -126,7 +126,7 @@ export default function Home() {
         </section>
 
         {/* ── How it works (steps) ─────────────────────────────────────── */}
-        <section id="workflow" className="section-border">
+        <section id="workflow" className="section-border scroll-mt-16">
           <div className="mx-auto max-w-[1120px] px-6 py-24 md:py-40">
             <Reveal>
               <SectionLabel>How it works</SectionLabel>
@@ -137,32 +137,31 @@ export default function Home() {
                 number="01"
                 title="Push"
                 body="Encrypt your .env and store its ciphertext in the vault."
-                code="kekkai push"
+                code="cloak-env push"
               />
               <Step
                 number="02"
                 title="Share"
                 body="Invite teammates. Give CI only scoped, read-only access."
-                code="kekkai team invite jane@example.com"
+                code="cloak-env team invite jane@example.com"
               />
               <Step
                 number="03"
                 title="Run"
                 body="Start your app with values held in process memory only."
-                code="kekkai run -- npm run dev"
+                code="cloak-env run -- npm run dev"
               />
             </div>
           </div>
         </section>
 
-        {/* ── Zero disk footprint (scroll animation) ───────────────────── */}
-        {/* NOTE: DiskMemory is itself a <section>, so no wrapping section-border */}
+        {/* ── Environment isolation ───────────────────────────────────── */}
         <div className="section-border">
-          <DiskMemory />
+          <EnvironmentPerimeter />
         </div>
 
         {/* ── Security model ───────────────────────────────────────────── */}
-        <section id="security" className="section-border">
+        <section id="security" className="section-border scroll-mt-16">
           <div className="mx-auto grid max-w-[1120px] gap-16 px-6 py-24 md:grid-cols-[.9fr_1.1fr] md:gap-24 md:py-40">
             <Reveal>
               <SectionLabel>Security model</SectionLabel>
@@ -249,7 +248,7 @@ export default function Home() {
                 <span className="text-[#EDEDED]">env:</span>{"\n"}
                 {"  "}<span className="text-[#7CFFB2]">CLOAK_ENV_TOKEN</span>{": ${{ secrets.CLOAK_ENV_TOKEN }}"}{"\n"}
                 <span className="text-[#EDEDED]">steps:</span>{"\n"}
-                {"  "}- run: <span className="text-[#EDEDED]">kekkai run -- npm test</span>
+                {"  "}- run: <span className="text-[#EDEDED]">cloak-env run -- npm test</span>
               </pre>
               <p className="mt-5 text-sm leading-6 text-[#8A8A8F]">
                 Service tokens are environment-scoped, read-only, and expire
@@ -260,7 +259,7 @@ export default function Home() {
         </section>
 
         {/* ── Command index ────────────────────────────────────────────── */}
-        <section id="cli" className="section-border">
+        <section id="cli" className="section-border scroll-mt-16">
           <div className="mx-auto max-w-[1120px] px-6 py-24 md:py-40">
             <Reveal>
               <SectionLabel>Command index</SectionLabel>
@@ -270,7 +269,7 @@ export default function Home() {
                   <CopyPill
                     key={command}
                     compact
-                    value={`kekkai ${command}`}
+                    value={`cloak-env ${command}`}
                     description={description}
                   />
                 ))}
@@ -298,22 +297,23 @@ export default function Home() {
 
       <footer className="relative overflow-hidden border-t border-white/[.08] px-6 pb-8 pt-12">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-5 font-mono text-xs text-[#8A8A8F]">
-          <span className="text-[#EDEDED]">kekkai</span>
+          <span className="text-[#EDEDED]">cloak</span>
           <div className="flex gap-5">
-            <Link href="#how-it-works">How it works</Link>
+            <Link href="/#workflow">How it works</Link>
+            <Link href="/working">Architecture</Link>
             <Link href="#security">Security</Link>
             <Link href="#cli">CLI</Link>
             <a href="https://github.com/aninda8680/Kekkai">
               <Github className="inline h-3.5 w-3.5" /> Open source
             </a>
           </div>
-          <span>© 2026 Kekkai</span>
+          <span>© 2026 Cloak</span>
         </div>
         <div
           aria-hidden
           className="pointer-events-none mt-8 translate-y-[38%] text-center text-[20vw] font-medium leading-none tracking-[-.08em] text-white/[.04]"
         >
-          kekkai
+          cloak
         </div>
       </footer>
     </div>

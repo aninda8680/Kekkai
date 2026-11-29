@@ -81,7 +81,7 @@ export function QuickSetupGuide({
   ];
 
   const collaboratorCommands = [
-    `# 1. Authenticate with your Kekkai account:`,
+    `# 1. Authenticate with your Cloak account:`,
     `${cmd("auth login")}`,
     `# 2. Link repository:`,
     `${cmd(`init ${projectUrl}`)}`,
@@ -92,7 +92,7 @@ export function QuickSetupGuide({
   ];
 
   const cicdSnippet = `# GitHub Actions Workflow (.github/workflows/deploy.yml)
-- name: Pull Secrets via Kekkai
+- name: Pull Secrets via Cloak
   env:
     CLOAK_ENV_TOKEN: \${{ secrets.CLOAK_ENV_TOKEN }}
   run: |
@@ -244,7 +244,7 @@ export function QuickSetupGuide({
             </button>
           </div>
           <p className="text-[11px] font-sans text-text-muted">
-            Run this in your local project terminal. You can pass either the full command or just the Project URL to <code className="font-mono text-text-primary font-bold">cloak-env init</code>. Before adding secrets to the vault, CLOAK-ENV will securely verify your account password.
+            Run this in your local project terminal. You can pass either the full command or just the Project URL to <code className="font-mono text-text-primary font-bold">cloak-env init</code>. Before adding secrets to the vault, Cloak will securely verify your account password.
           </p>
         </div>
       </div>

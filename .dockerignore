@@ -4,6 +4,9 @@
 **/.git
 **/.env*
 !**/*.env.example
+!.env.development.example
+!.env.deploy.example
+**/*.env.bak*
 **/coverage
 **/*.log
 **/*.tsbuildinfo
@@ -11,3 +14,10 @@
 **/Thumbs.db
 audit.log
 trivy-results.sarif
+docs/audit
+.github
+scratch
+**/__tests__
+**/*.test.ts
+**/*.test.mjs
+**/.env.staging.local

@@ -83,20 +83,17 @@ export function ProjectSettingsClient({
   return (
     <div className="space-y-6 max-w-4xl">
       {/* General Information & Renaming */}
-      <div className="border-brutal bg-bg-surface shadow-brutal p-5 md:p-6 pixel-corners space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-border-primary">
-          <span className="w-2 h-2 rounded-full bg-brand-primary" />
-          <h2 className="font-display font-extrabold uppercase text-base tracking-tight text-text-primary">
-            General Vault Settings
-          </h2>
-        </div>
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-5 md:p-6 space-y-4">
+        <h2 className="font-semibold text-sm text-[var(--d-text)] pb-2.5 border-b border-[var(--d-border)]">
+          General settings
+        </h2>
 
         {message && (
           <div
-            className={`p-3 text-xs font-mono pixel-corners flex items-center gap-2 ${
+            className={`p-3 text-xs font-mono rounded-md flex items-center gap-2 ${
               message.type === "success"
-                ? "bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300"
-                : "bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400"
+                ? "bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] text-[var(--d-accent)]"
+                : "bg-red-500/10 border border-red-500/30 text-red-400"
             }`}
           >
             {message.text}
@@ -106,8 +103,8 @@ export function ProjectSettingsClient({
         <form onSubmit={handleUpdate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-mono text-xs uppercase font-bold text-text-primary mb-1">
-                Vault Name
+              <label className="block text-xs text-[var(--d-muted)] mb-1.5">
+                Vault name
               </label>
               <input
                 type="text"
@@ -115,13 +112,13 @@ export function ProjectSettingsClient({
                 onChange={(e) => setName(e.target.value)}
                 disabled={!isOwner}
                 required
-                className="w-full bg-bg-primary border border-border-primary px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-brand-primary pixel-corners disabled:opacity-60"
+                className="w-full bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-xs font-mono text-[var(--d-text)] focus:outline-none focus:border-[var(--d-accent)] disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label className="block font-mono text-xs uppercase font-bold text-text-primary mb-1">
-                Vault Slug (CLI identifier)
+              <label className="block text-xs text-[var(--d-muted)] mb-1.5">
+                Vault slug
               </label>
               <input
                 type="text"
@@ -129,22 +126,22 @@ export function ProjectSettingsClient({
                 onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
                 disabled={!isOwner}
                 required
-                className="w-full bg-bg-primary border border-border-primary px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-brand-primary pixel-corners disabled:opacity-60"
+                className="w-full bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-xs font-mono text-[var(--d-text)] focus:outline-none focus:border-[var(--d-accent)] disabled:opacity-60"
               />
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[11px] font-mono text-text-muted">
-              {!isOwner ? "Only project OWNER can rename or modify settings" : "Changes reflect immediately across dashboard and CLI."}
+            <span className="text-[11px] text-[var(--d-muted)]">
+              {!isOwner ? "Only project OWNER can modify settings." : "Changes reflect immediately across dashboard and CLI."}
             </span>
             {isOwner && (
               <button
                 type="submit"
                 disabled={isUpdating}
-                className="font-mono text-xs font-bold uppercase px-4 py-2 bg-text-primary text-bg-primary hover:bg-brand-primary hover:text-white border-brutal shadow-brutal transition-all pixel-corners cursor-pointer disabled:opacity-50"
+                className="text-xs font-medium px-4 py-2 rounded-md bg-[var(--d-accent)] text-[var(--d-accent-fg)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
               >
-                {isUpdating ? "Saving..." : "Save Changes"}
+                {isUpdating ? "Saving..." : "Save changes"}
               </button>
             )}
           </div>
@@ -152,57 +149,53 @@ export function ProjectSettingsClient({
       </div>
 
       {/* Vault Metadata Card */}
-      <div className="border-brutal bg-bg-surface shadow-brutal p-5 pixel-corners space-y-3">
-        <h3 className="font-display font-extrabold uppercase text-xs tracking-tight text-text-primary mb-2">
-          Vault Technical Metadata
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-5 space-y-3">
+        <h3 className="font-semibold text-sm text-[var(--d-text)]">
+          Vault metadata
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-          <div className="bg-bg-primary border border-border-primary p-3 pixel-corners">
-            <span className="text-text-muted text-[10px] uppercase block mb-1">Internal UUID</span>
-            <span className="text-text-primary text-[11px] select-all truncate block" title={project.id}>
+          <div className="bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md p-3">
+            <span className="text-[var(--d-muted)] text-[10px] uppercase block mb-1">UUID</span>
+            <span className="text-[var(--d-text)] text-[11px] select-all truncate block" title={project.id}>
               {project.id}
             </span>
           </div>
 
-          <div className="bg-bg-primary border border-border-primary p-3 pixel-corners">
-            <span className="text-text-muted text-[10px] uppercase block mb-1">Creation Date</span>
-            <span className="text-text-primary text-[11px]">
+          <div className="bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md p-3">
+            <span className="text-[var(--d-muted)] text-[10px] uppercase block mb-1">Created</span>
+            <span className="text-[var(--d-text)] text-[11px]">
               {project.createdAt ? new Date(project.createdAt).toLocaleString() : "Unknown"}
             </span>
           </div>
 
-          <div className="bg-bg-primary border border-border-primary p-3 pixel-corners">
-            <span className="text-text-muted text-[10px] uppercase block mb-1">Your Access Role</span>
-            <span className="text-brand-dark font-bold text-[11px] uppercase">
+          <div className="bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md p-3">
+            <span className="text-[var(--d-muted)] text-[10px] uppercase block mb-1">Your role</span>
+            <span className="text-[var(--d-accent)] font-medium text-[11px] uppercase">
               {project.myRole || "OWNER"}
             </span>
           </div>
         </div>
       </div>
 
-      {/* CLI Integration & Automation */}
-      <div className="border-brutal bg-bg-surface shadow-brutal p-5 pixel-corners space-y-3">
-        <h3 className="font-display font-extrabold uppercase text-xs tracking-tight text-text-primary mb-1">
-          Terminal Commands
+      {/* CLI Integration */}
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-5 space-y-3">
+        <h3 className="font-semibold text-sm text-[var(--d-text)]">
+          Terminal commands
         </h3>
-        <p className="text-text-secondary text-xs font-sans">
-          Useful commands to manage this vault directly from developer terminals:
-        </p>
-
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-2 pixel-corners text-xs font-mono">
-            <span>cloak-env init --project {project.slug}</span>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-xs font-mono">
+            <span className="text-[var(--d-text)]">cloak-env init --project {project.slug}</span>
             <CopyCliButton command={`cloak-env init --project ${project.slug}`} label="Copy" variant="compact" />
           </div>
 
-          <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-2 pixel-corners text-xs font-mono">
-            <span>cloak-env unlink</span>
+          <div className="flex items-center justify-between bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-xs font-mono">
+            <span className="text-[var(--d-text)]">cloak-env unlink</span>
             <CopyCliButton command="cloak-env unlink" label="Copy" variant="compact" />
           </div>
 
-          <div className="flex items-center justify-between bg-bg-primary border border-border-primary p-2 pixel-corners text-xs font-mono">
-            <span>cloak-env doctor</span>
+          <div className="flex items-center justify-between bg-[var(--d-bg)] border border-[var(--d-border)] rounded-md px-3 py-2 text-xs font-mono">
+            <span className="text-[var(--d-text)]">cloak-env doctor</span>
             <CopyCliButton command="cloak-env doctor" label="Copy" variant="compact" />
           </div>
         </div>
@@ -210,22 +203,19 @@ export function ProjectSettingsClient({
 
       {/* Danger Zone */}
       {isOwner && (
-        <div className="border border-red-500/40 bg-red-500/5 p-5 md:p-6 pixel-corners space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-red-500/20">
-            <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-            <h2 className="font-display font-extrabold uppercase text-base tracking-tight text-red-600 dark:text-red-400">
-              Danger Zone
-            </h2>
-          </div>
+        <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-5 md:p-6 space-y-4">
+          <h2 className="font-semibold text-sm text-red-400 pb-2 border-b border-red-500/20">
+            Danger zone
+          </h2>
 
-          <p className="text-text-secondary text-xs font-sans leading-relaxed">
-            Deleting this project vault will permanently remove all associated secrets, secret version histories, environments, and service tokens. This action is irreversible and recorded in the audit log.
+          <p className="text-[var(--d-muted)] text-xs leading-relaxed">
+            Deleting this project vault permanently removes all secrets, version histories, environments, and service tokens. This action is irreversible.
           </p>
 
-          <form onSubmit={handleDelete} className="space-y-3 pt-2">
+          <form onSubmit={handleDelete} className="space-y-3 pt-1">
             <div>
-              <label className="block font-mono text-xs uppercase font-bold text-text-primary mb-1">
-                Type <span className="text-red-500 font-bold">{project.name}</span> to confirm deletion:
+              <label className="block text-xs text-[var(--d-muted)] mb-1.5">
+                Type <span className="font-mono text-red-400 font-medium">{project.name}</span> to confirm deletion
               </label>
               <input
                 type="text"
@@ -235,20 +225,20 @@ export function ProjectSettingsClient({
                   if (deleteError) setDeleteError(null);
                 }}
                 placeholder={project.name}
-                className="w-full sm:w-80 bg-bg-primary border border-red-500/30 px-3 py-2 text-xs font-mono text-text-primary focus:outline-none focus:border-red-500 pixel-corners"
+                className="w-full sm:w-80 bg-[var(--d-bg)] border border-red-500/30 rounded-md px-3 py-2 text-xs font-mono text-[var(--d-text)] focus:outline-none focus:border-red-500"
               />
             </div>
 
             {deleteError && (
-              <p className="text-xs font-mono text-red-500">{deleteError}</p>
+              <p className="text-xs font-mono text-red-400">{deleteError}</p>
             )}
 
             <button
               type="submit"
               disabled={isDeleting || deleteConfirmation.trim() !== project.name.trim()}
-              className="font-mono text-xs font-bold uppercase px-4 py-2 bg-red-600 text-white hover:bg-red-700 border border-red-700 shadow-brutal active:translate-y-0.5 active:shadow-none transition-all pixel-corners cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="text-xs font-medium px-4 py-2 rounded-md bg-red-600 text-white hover:bg-red-500 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {isDeleting ? "Deleting Vault..." : "Permanently Delete Project Vault"}
+              {isDeleting ? "Deleting Vault..." : "Delete Project Vault"}
             </button>
           </form>
         </div>

@@ -65,21 +65,21 @@ export function CopyCliButton({
         onClick={handleCopy}
         className={
           className ||
-          `px-2 py-0.5 text-[11px] font-mono font-bold uppercase border pixel-corners transition-all flex items-center gap-1 cursor-pointer shrink-0 select-none ${
+          `px-2.5 py-1 text-[11px] font-mono rounded border transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 select-none ${
             copied
-              ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
-              : 'bg-bg-surface hover:bg-brand-soft text-text-primary hover:text-brand-dark border-border-primary'
+              ? 'bg-[var(--d-accent-soft)] text-[var(--d-accent)] border-[var(--d-accent-border)]'
+              : 'bg-[var(--d-elevated)] hover:bg-[var(--d-surface)] text-[var(--d-text)] border-[var(--d-border)] hover:border-[var(--d-border-strong)]'
           }`
         }
         aria-label={elementAriaLabel}
         title={title || (copied ? 'Copied to clipboard!' : `Copy: ${command}`)}
       >
         {copied ? (
-          <svg className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-3 h-3 text-[var(--d-accent)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
           </svg>
         ) : (
-          <svg className="w-3 h-3 text-text-secondary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className="w-3 h-3 text-[var(--d-muted)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
           </svg>
         )}
@@ -96,10 +96,10 @@ export function CopyCliButton({
       onClick={handleCopy}
       className={
         className ||
-        `copy-cli-btn px-2.5 py-1 text-xs font-mono font-bold border pixel-corners transition-all flex items-center gap-1.5 cursor-pointer select-none ${
+        `copy-cli-btn px-2.5 py-1 text-xs font-mono rounded border transition-colors flex items-center gap-1.5 cursor-pointer select-none ${
           copied
-            ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 shadow-xs'
-            : 'text-brand-dark bg-brand-soft hover:bg-brand-primary hover:text-white border-brand-primary/20'
+            ? 'bg-[var(--d-accent-soft)] text-[var(--d-accent)] border-[var(--d-accent-border)]'
+            : 'text-[var(--d-text)] bg-[var(--d-elevated)] hover:bg-[var(--d-surface)] border-[var(--d-border)] hover:border-[var(--d-border-strong)]'
         }`
       }
       aria-label={elementAriaLabel}

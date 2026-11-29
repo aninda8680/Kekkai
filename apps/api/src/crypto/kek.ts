@@ -32,7 +32,7 @@ export class EnvKmsProvider implements KmsProvider {
   }
 
   public initFromEnv(): void {
-    this.keyRing.clear();
+    const nextKeyRing = new Map<string, Buffer>();
 
     const rawKeksJson = process.env.MASTER_KEKS;
     if (rawKeksJson) {
@@ -46,7 +46,7 @@ export class EnvKmsProvider implements KmsProvider {
           if (buf.length !== 32) {
             throw new Error(`[CLOAK-ENV BOOT] Key for version '${ver}' in MASTER_KEKS decoded to wrong byte length`);
           }
-          this.keyRing.set(ver, buf);
+          nextKeyRing.set(ver, buf);
         }
       } catch (err: any) {
         throw new Error(`[CLOAK-ENV BOOT] Failed to parse MASTER_KEKS key ring: ${err.message}`);
@@ -63,25 +63,26 @@ export class EnvKmsProvider implements KmsProvider {
       if (singleBuf.length !== 32) {
         throw new Error('[CLOAK-ENV BOOT] MASTER_KEK decoded to wrong byte length');
       }
-      if (!this.keyRing.has('v1')) {
-        this.keyRing.set('v1', singleBuf);
+      if (!nextKeyRing.has('v1')) {
+        nextKeyRing.set('v1', singleBuf);
       }
     }
 
-    if (this.keyRing.size === 0) {
+    if (nextKeyRing.size === 0) {
       throw new Error('[CLOAK-ENV BOOT] No master key configured. Set MASTER_KEK or MASTER_KEKS.');
     }
 
     const envActive = process.env.ACTIVE_KEK_VERSION;
     if (envActive) {
-      if (!this.keyRing.has(envActive)) {
+      if (!nextKeyRing.has(envActive)) {
         throw new Error(`[CLOAK-ENV BOOT] ACTIVE_KEK_VERSION '${envActive}' not found in key ring`);
       }
       this.activeVersion = envActive;
     } else {
-      const versions = Array.from(this.keyRing.keys());
+      const versions = Array.from(nextKeyRing.keys());
       this.activeVersion = versions[versions.length - 1];
     }
+    this.keyRing = nextKeyRing;
   }
 
   public getActiveVersion(): string {
@@ -105,6 +106,7 @@ export class EnvKmsProvider implements KmsProvider {
   }
 
   public async wrapKey(plainKey: Buffer, aad: Buffer, version?: string): Promise<{ ciphertext: string; version: string }> {
+    if (plainKey.length !== 32 || aad.length === 0) throw new Error('Invalid DEK or wrap context');
     const ver = version || this.activeVersion;
     const kek = this.getKey(ver);
     const nonce = crypto.randomBytes(NONCE_BYTES);
@@ -120,7 +122,7 @@ export class EnvKmsProvider implements KmsProvider {
 
   public async unwrapKey(ciphertext: string, aad: Buffer, version?: string): Promise<Buffer> {
     const blob = Buffer.from(ciphertext, 'base64');
-    if (blob.length < 28) throw new Error('Wrapped key is too short to be valid');
+    if (blob.length !== 60 || aad.length === 0) throw new Error('Invalid wrapped DEK or context');
 
     const nonce = blob.subarray(0, 12);
     const tag = blob.subarray(blob.length - 16);
@@ -129,7 +131,6 @@ export class EnvKmsProvider implements KmsProvider {
     const tryVersions = version ? [version] : [this.activeVersion, ...Array.from(this.keyRing.keys())];
     const uniqueVersions = Array.from(new Set(tryVersions));
 
-    let lastError: Error | null = null;
     for (const ver of uniqueVersions) {
       if (!this.keyRing.has(ver)) continue;
       const kek = this.keyRing.get(ver)!;
@@ -138,12 +139,10 @@ export class EnvKmsProvider implements KmsProvider {
         decipher.setAuthTag(tag);
         decipher.setAAD(aad);
         return Buffer.concat([decipher.update(ct), decipher.final()]);
-      } catch (err: any) {
-        lastError = err;
-      }
+      } catch { /* try another configured version */ }
     }
 
-    throw new Error(`DEK unwrap failed — KEK mismatch, tamper, or wrong AAD: ${lastError?.message}`);
+    throw new Error('DEK unwrap failed');
   }
 }
 
@@ -166,6 +165,7 @@ export function buildDekAad(projectId: string, kekVersion?: string): Buffer {
  * Returns base64 string: nonce(12) || ciphertext(32) || authTag(16)
  */
 export function wrapDek(dek: Buffer, projectId: string, targetVersion?: string): string {
+  if (dek.length !== 32 || !projectId) throw new Error('Invalid DEK or project context');
   const ver = targetVersion || getActiveKekVersion();
   const kek = defaultKmsProvider.getKey(ver);
   const nonce = crypto.randomBytes(NONCE_BYTES);
@@ -182,8 +182,9 @@ export function wrapDek(dek: Buffer, projectId: string, targetVersion?: string):
  * otherwise tries active version then key ring fallback.
  */
 export function unwrapDek(wrapped: string, projectId: string, kekVersion?: string): Buffer {
+  if (!projectId) throw new Error('Invalid project context');
   const blob = Buffer.from(wrapped, 'base64');
-  if (blob.length < 28) throw new Error('Wrapped DEK is too short to be valid');
+  if (blob.length !== 60) throw new Error('Invalid wrapped DEK');
 
   const nonce = blob.subarray(0, 12);
   const tag = blob.subarray(blob.length - 16);

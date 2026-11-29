@@ -34,18 +34,18 @@ export default async function ProjectAuditPage({
   if (!project) {
     return (
       <div className="max-w-4xl mx-auto py-20 text-center">
-        <div className="inline-block p-8 border-brutal bg-bg-surface shadow-brutal pixel-corners">
-          <h1 className="text-2xl font-display font-extrabold uppercase mb-4 text-text-primary">
-            Project Not Found
+        <div className="inline-block p-8 rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)]">
+          <h1 className="text-lg font-semibold mb-2 text-[var(--d-text)]">
+            Project not found
           </h1>
-          <p className="text-sm font-mono text-text-secondary mb-6">
+          <p className="text-xs text-[var(--d-muted)] mb-5">
             The requested vault does not exist or has been deleted.
           </p>
           <Link
             href="/dashboard"
-            className="font-mono text-xs font-bold uppercase bg-text-primary text-bg-primary px-4 py-2 border-brutal shadow-brutal hover:bg-brand-primary hover:text-white transition-all inline-block pixel-corners"
+            className="font-mono text-xs bg-[var(--d-elevated)] text-[var(--d-text)] px-3.5 py-2 rounded-md border border-[var(--d-border)] hover:border-[var(--d-border-strong)] transition-colors inline-block"
           >
-            &larr; Back to Dashboard
+            &larr; Back to Projects
           </Link>
         </div>
       </div>
@@ -59,81 +59,68 @@ export default async function ProjectAuditPage({
   return (
     <div className="space-y-4">
       {/* Header Info */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-primary">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--d-border)]">
         <div>
-          <h2 className="text-base font-display font-extrabold uppercase tracking-tight text-text-primary">
-            Vault Cryptographic Audit Ledger
+          <h2 className="text-sm font-semibold text-[var(--d-text)]">
+            Vault Audit Ledger
           </h2>
-          <p className="text-text-secondary text-xs font-sans mt-0.5">
-            Immutable log of all operations performed on vault <code className="font-mono font-bold text-text-primary">{project.name}</code>.
+          <p className="text-[var(--d-muted)] text-xs mt-0.5">
+            Immutable log of operations on <code className="font-mono text-[var(--d-text)]">{project.name}</code> &middot; {total} events
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] text-text-muted">CLI live tail:</span>
+          <span className="font-mono text-[11px] text-[var(--d-muted)]">CLI tail:</span>
           <CopyCliButton command={`cloak-env audit`} label="cloak-env audit" variant="compact" />
         </div>
       </div>
 
       {/* Audit Table */}
-      <div className="border-brutal bg-bg-surface shadow-brutal pixel-corners overflow-hidden">
-        <div className="h-8 bg-bg-secondary border-b border-border-primary flex items-center justify-between px-4">
-          <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary" />
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary" />
-            <div className="w-2.5 h-2.5 rounded-full bg-border-primary" />
-            <span className="text-[11px] font-mono text-text-muted ml-2">
-              ledger // {project.slug}
-            </span>
-          </div>
-          <span className="font-mono text-[10px] text-brand-dark bg-brand-soft px-1.5 py-0.5 border border-brand-primary/20">
-            {total} events recorded
-          </span>
-        </div>
-
+      <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-bg-secondary/60 border-b border-border-primary text-text-secondary uppercase text-[11px]">
+            <thead className="bg-[var(--d-elevated)] border-b border-[var(--d-border)] text-[var(--d-muted)] text-[11px]">
               <tr>
-                <th className="px-4 py-2.5 font-bold">Timestamp</th>
-                <th className="px-4 py-2.5 font-bold">Action</th>
-                <th className="px-4 py-2.5 font-bold">Actor</th>
-                <th className="px-4 py-2.5 font-bold">Resource / Key</th>
-                <th className="px-4 py-2.5 font-bold">Chain Verification</th>
+                <th className="px-4 py-3 font-medium">Timestamp</th>
+                <th className="px-4 py-3 font-medium">Action</th>
+                <th className="px-4 py-3 font-medium">Actor</th>
+                <th className="px-4 py-3 font-medium">Resource / Key</th>
+                <th className="px-4 py-3 font-medium">Chain</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-primary text-text-primary">
+            <tbody className="divide-y divide-[var(--d-border)] text-[var(--d-text)]">
               {logs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-text-secondary font-mono text-xs">
+                  <td colSpan={5} className="px-6 py-10 text-center text-[var(--d-muted)] text-xs">
                     No audit events recorded for this vault yet. Actions performed via web and CLI will appear here.
                   </td>
                 </tr>
               ) : (
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 logs.map((log: any) => (
-                  <tr key={log.id} className="hover:bg-bg-secondary/40 transition-colors">
-                    <td className="px-4 py-3 whitespace-nowrap text-text-secondary">
+                  <tr key={log.id} className="hover:bg-[var(--d-elevated)] transition-colors">
+                    <td className="px-4 py-3 whitespace-nowrap text-[var(--d-muted)] tabular-nums">
                       {formatTimestamp(log.createdAt || log.timestamp)}
                     </td>
                     <td className="px-4 py-3">
-                      <span className="bg-brand-soft border border-brand-primary/20 text-brand-dark px-2 py-0.5 pixel-corners uppercase font-bold text-[10px]">
+                      <span className="bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] text-[var(--d-accent)] px-2 py-0.5 rounded uppercase text-[10px]">
                         {log.action}
                       </span>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col">
-                        <span className="font-bold text-text-primary">{log.user?.email || log.actorRef || "CLI User"}</span>
-                        <span className="text-[10px] text-text-muted">{log.ipAddress || "system"}</span>
+                        <span className="text-[var(--d-text)]">{log.user?.email || log.actorRef || "CLI User"}</span>
+                        <span className="text-[10px] text-[var(--d-muted)]">{log.ipAddress || "system"}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="text-text-primary font-bold">
+                      <span className="text-[var(--d-text)]">
                         {log.resourceKey || log.resourceType || "—"}
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 pixel-corners">
-                        &check; HMAC-SHA256
+                      <span className="text-[10px] text-[var(--d-accent)]">
+                        ✓ HMAC-SHA256
                       </span>
                     </td>
                   </tr>
@@ -145,15 +132,15 @@ export default async function ProjectAuditPage({
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="p-3 border-t border-border-primary flex items-center justify-between bg-bg-secondary/20 font-mono text-xs">
-            <span className="text-text-secondary">
+          <div className="px-4 py-3 border-t border-[var(--d-border)] flex items-center justify-between bg-[var(--d-elevated)] font-mono text-xs">
+            <span className="text-[var(--d-muted)]">
               Page {page} of {totalPages}
             </span>
             <div className="flex items-center gap-2">
               {page > 1 && (
                 <Link
                   href={`/dashboard/projects/${projectId}/audit?page=${page - 1}`}
-                  className="px-2.5 py-1 bg-bg-surface border border-border-primary hover:bg-bg-primary pixel-corners"
+                  className="px-2.5 py-1 bg-[var(--d-surface)] border border-[var(--d-border)] hover:border-[var(--d-border-strong)] rounded"
                 >
                   &larr; Prev
                 </Link>
@@ -161,7 +148,7 @@ export default async function ProjectAuditPage({
               {page < totalPages && (
                 <Link
                   href={`/dashboard/projects/${projectId}/audit?page=${page + 1}`}
-                  className="px-2.5 py-1 bg-bg-surface border border-border-primary hover:bg-bg-primary pixel-corners"
+                  className="px-2.5 py-1 bg-[var(--d-surface)] border border-[var(--d-border)] hover:border-[var(--d-border-strong)] rounded"
                 >
                   Next &rarr;
                 </Link>

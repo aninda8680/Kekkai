@@ -14,7 +14,7 @@ import {
   verifyPasswordHandler,
 } from '../controllers/auth.controller';
 import { requireAuth } from '../middleware/auth';
-import { authLimiter, deviceApproveLimiter } from '../middleware/rateLimiter';
+import { authLimiter, deviceApproveLimiter, generalLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
@@ -31,7 +31,7 @@ router.get('/verify-email', authLimiter, verifyEmail);
 // Device-code flow
 router.post('/device/code', authLimiter, deviceCodeInitiate);
 // Poll is called every 5s by CLI; do not use strict authLimiter
-router.post('/device/token', deviceCodePoll);
+router.post('/device/token', generalLimiter, deviceCodePoll);
 router.post('/device/approve', authLimiter, requireAuth, deviceApproveLimiter, deviceCodeApprove);
 
 export default router;

@@ -224,7 +224,7 @@ export function ProfileSettingsClient({
       <TypedConfirmationModal
         isOpen={!!revokeTarget}
         title={`Revoke ${revokeTarget?.type === 'web' ? 'Web Session' : 'CLI Device'}`}
-        description={`This will permanently revoke access for "${revokeTarget?.name}". The session/device will immediately lose access to CLOAK-ENV.`}
+        description={`This will permanently revoke access for "${revokeTarget?.name}". The session/device will immediately lose access to Cloak.`}
         confirmText="revoke"
         actionLabel="Revoke Access"
         onConfirm={handleRevoke}
@@ -378,7 +378,7 @@ export function ProfileSettingsClient({
                   Change Username
                 </h3>
                 <p className="text-text-secondary text-xs font-sans mb-5 leading-relaxed">
-                  Your username is your unique identifier across the CLOAK-ENV vault, CLI commands, and project audit logs.
+                  Your username is your unique identifier across the Cloak vault, CLI commands, and project audit logs.
                 </p>
 
                 {isCooldownActive && (

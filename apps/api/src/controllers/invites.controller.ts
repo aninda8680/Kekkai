@@ -14,6 +14,14 @@ import { writeAuditLog } from '../middleware/audit';
 import * as inviteService from '../services/invites.service';
 import prisma from '../db/prisma';
 
+function inviteErrorResponse(res: Response, err: unknown) {
+  const status = (err as { statusCode?: number })?.statusCode;
+  if (Number.isInteger(status) && status! >= 400 && status! < 500) {
+    return res.status(status!).json({ error: (err as Error).message });
+  }
+  return res.status(500).json({ error: 'Internal server error' });
+}
+
 const CreateInviteSchema = z.object({
   email: z.string().email(),
   role: z.enum(['ADMIN', 'DEVELOPER', 'VIEWER']),
@@ -69,7 +77,7 @@ export const createInviteHandler = async (req: AuthRequest, res: Response) => {
       inviteUrl: `${webUrl}/invite/${token}`,
     });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -95,7 +103,7 @@ export const listInvitesHandler = async (req: AuthRequest, res: Response) => {
       }))
     );
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -131,7 +139,7 @@ export const resendInviteHandler = async (req: AuthRequest, res: Response) => {
       inviteUrl: `${webUrl}/invite/${token}`,
     });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -155,7 +163,7 @@ export const revokeInviteHandler = async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: 'Invitation revoked successfully' });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -167,7 +175,7 @@ export const previewInviteHandler = async (req: Request, res: Response) => {
     const preview = await inviteService.getInvitePreview(token);
     return res.json({ invite: preview, ...preview });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -205,7 +213,7 @@ export const acceptInviteHandler = async (req: AuthRequest, res: Response) => {
       role: result.role,
     });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -232,7 +240,7 @@ export const declineInviteHandler = async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: 'Invitation declined successfully' });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -247,7 +255,7 @@ export const listMembersHandler = async (req: AuthRequest, res: Response) => {
     const members = await inviteService.getProjectMembers(projectId);
     return res.json(members);
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -282,7 +290,7 @@ export const updateMemberRoleHandler = async (req: AuthRequest, res: Response) =
 
     return res.json({ message: 'Member role updated', ...updated });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -311,7 +319,7 @@ export const removeMemberHandler = async (req: AuthRequest, res: Response) => {
 
     return res.json({ message: 'Member removed successfully' });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -352,7 +360,7 @@ export const acceptMyInviteHandler = async (req: AuthRequest, res: Response) => 
     });
     return res.json({ message: 'Invitation accepted successfully', ...result });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 
@@ -371,7 +379,7 @@ export const declineMyInviteHandler = async (req: AuthRequest, res: Response) =>
     });
     return res.json({ message: 'Invitation declined' });
   } catch (err: any) {
-    return res.status(err.statusCode || 500).json({ error: err.message });
+    return inviteErrorResponse(res, err);
   }
 };
 

@@ -1,72 +1,161 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 
 const LINES = [
-  "$ kekkai auth login",
+  "$ cloak-env auth login",
   "  ✓ Logged in as alex@example.com",
-  "$ kekkai init",
+  "$ cloak-env init",
   "  ✓ Linked to my-saas-app / production",
   "$ ls -la | grep .env",
   "  (no results)",
-  "$ kekkai run -- npm run dev",
+  "$ cloak-env run -- npm run dev",
   "  ✓ Fetching secrets... 8 injected into memory",
   "  ready → http://localhost:3000",
 ];
 
+const FULL_TEXT = LINES.join("\n");
+
 export function Terminal() {
   const [count, setCount] = useState(0);
-  const text = LINES.join("\n");
+  const [isHovered, setIsHovered] = useState(false);
+  const isHoveredRef = useRef(false);
+  isHoveredRef.current = isHovered;
+
+  const restartRef = useRef<() => void>(() => {});
+
+  const handleReplay = useCallback(() => {
+    restartRef.current();
+  }, []);
+
+  const countRef = useRef(0);
+  countRef.current = count;
 
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setCount(text.length);
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setCount(FULL_TEXT.length);
       return;
     }
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      setCount(v => {
-        if (v >= text.length) {
-          timer = setTimeout(() => setCount(0), 4500);
-          return v;
-        }
-        timer = setTimeout(tick, 18 + Math.random() * 22);
-        return v + 1;
-      });
-    };
-    timer = setTimeout(tick, 600);
-    return () => clearTimeout(timer);
-  }, [text.length]);
 
-  const active = text.slice(0, count).split("\n");
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    function startTyping() {
+      if (cancelled) return;
+      setCount(0);
+
+      let current = 0;
+      const tick = () => {
+        if (cancelled) return;
+        current++;
+        setCount(current);
+
+        if (current < FULL_TEXT.length) {
+          timer = setTimeout(tick, 18 + Math.random() * 22);
+        } else {
+          // Finished typing all lines. Keep full text visible.
+          // Pause 6 seconds before restarting, but hold if user is hovering to read.
+          const checkAndRestart = () => {
+            if (cancelled) return;
+            if (isHoveredRef.current) {
+              timer = setTimeout(checkAndRestart, 1000);
+            } else {
+              timer = setTimeout(startTyping, 400);
+            }
+          };
+          timer = setTimeout(checkAndRestart, 6000);
+        }
+      };
+
+      timer = setTimeout(tick, 500);
+    }
+
+    restartRef.current = () => {
+      if (timer) clearTimeout(timer);
+      startTyping();
+    };
+
+    startTyping();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !cancelled) {
+        // If tab was backgrounded and woke up with 0 characters, ensure typing continues
+        if (countRef.current === 0) {
+          restartRef.current();
+        }
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
+  const active = FULL_TEXT.slice(0, count).split("\n");
 
   return (
-    <div className="overflow-hidden rounded-[6px] border border-white/[.1] bg-[#0d0d0e] shadow-[0_0_0_1px_rgba(255,255,255,.04),0_24px_64px_rgba(0,0,0,.55)]">
+    <div
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="overflow-hidden rounded-[6px] border border-white/[.1] bg-[#0d0d0e] shadow-[0_0_0_1px_rgba(255,255,255,.04),0_24px_64px_rgba(0,0,0,.55)]"
+    >
       {/* Title bar */}
       <div className="flex h-10 items-center gap-2 border-b border-white/[.08] px-4">
         <i className="h-2.5 w-2.5 rounded-full bg-[#FF5F57]" />
         <i className="h-2.5 w-2.5 rounded-full bg-[#FFBD2E]" />
         <i className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
-        <span className="ml-auto font-mono text-[10px] text-[#8A8A8F]">kekkai — zsh</span>
+        <div className="ml-auto flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleReplay}
+            title="Replay terminal demo"
+            className="flex items-center gap-1 font-mono text-[10px] text-[#8A8A8F] transition-colors hover:text-[#EDEDED]"
+          >
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            <span>replay</span>
+          </button>
+          <span className="font-mono text-[10px] text-[#8A8A8F]">cloak-env — zsh</span>
+        </div>
       </div>
       {/* Body — fixed height so layout never jumps */}
       <pre className="h-[280px] overflow-x-auto p-5 font-mono text-[11px] leading-[1.85] text-[#EDEDED] md:h-[320px] md:p-7 md:text-[13px]">
-        {active.map((line, i) => (
-          <span key={i} className="block">
-            {line.startsWith("  ✓") ? (
-              <span className="text-[#7CFFB2]">{line}</span>
-            ) : line.startsWith("  →") || line.startsWith("  ready") ? (
-              <span className="text-[#8A8A8F]">{line}</span>
-            ) : line.startsWith("  (") ? (
-              <span className="text-[#8A8A8F] opacity-60">{line}</span>
-            ) : (
-              line
-            )}
-          </span>
-        ))}
-        {/* blinking caret — only show while still typing */}
-        {count < text.length && (
-          <span className="inline-block h-[0.9em] w-[7px] translate-y-[1px] animate-pulse bg-[#7CFFB2] align-middle" />
-        )}
+        {active.map((line, i) => {
+          const isLastLine = i === active.length - 1;
+          return (
+            <span key={i} className="block min-h-[1.85em]">
+              {line.startsWith("  ✓") ? (
+                <span className="text-[#7CFFB2]">{line}</span>
+              ) : line.startsWith("  →") || line.startsWith("  ready") ? (
+                <span className="text-[#8A8A8F]">{line}</span>
+              ) : line.startsWith("  (") ? (
+                <span className="text-[#8A8A8F] opacity-60">{line}</span>
+              ) : (
+                line
+              )}
+              {isLastLine && (
+                <span
+                  className="ml-0.5 inline-block h-[0.9em] w-[7px] translate-y-[1px] animate-pulse bg-[#7CFFB2] align-middle"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
+          );
+        })}
       </pre>
     </div>
   );

@@ -17,17 +17,17 @@ import {
   refresh,
 } from '../controllers/auth.controller';
 import { requireAuth } from '../middleware/auth';
-import { authLimiter, deviceApproveLimiter } from '../middleware/rateLimiter';
+import { authLimiter, deviceApproveLimiter, generalLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
 // Device-code flow
 router.post('/device/code', authLimiter, deviceCodeInitiate);
 // Poll: no strict rate limit — slow_down is handled server-side per device code
-router.post('/device/token', deviceCodePoll);
+router.post('/device/token', generalLimiter, deviceCodePoll);
 router.post('/device/approve', authLimiter, requireAuth, deviceApproveLimiter, deviceCodeApprove);
 
 // Token refresh — accepts JSON body (refreshToken) OR cookie
-router.post('/token/refresh', refresh);
+router.post('/token/refresh', generalLimiter, refresh);
 
 export default router;

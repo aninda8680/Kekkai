@@ -51,7 +51,7 @@ export function ArchitectureFlow() {
             <svg className="w-10 h-10 text-brand-dark mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="square" strokeLinejoin="miter" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
-            <div className="font-mono text-xs font-bold text-brand-dark">CLOAK-ENV</div>
+            <div className="font-mono text-xs font-bold text-brand-dark">CLOAK</div>
             <div className="font-mono text-[10px] text-brand-dark opacity-80">VAULT</div>
           </div>
           <div className="mt-4 font-mono text-sm font-bold">Cloud Storage</div>

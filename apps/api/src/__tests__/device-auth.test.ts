@@ -53,6 +53,17 @@ async function createTestUser(suffix: string) {
   });
 }
 
+async function createWebAccessToken(userId: string) {
+  const session = await prisma.webSession.create({
+    data: {
+      userId,
+      sessionToken: hashToken(crypto.randomUUID()),
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    },
+  });
+  return generateAccessToken(userId, 'web', { sessionId: session.id });
+}
+
 // ─── Test 1-3: Initiation — device code generation ─────────────────────────
 
 describe('Device-code initiation — POST /oauth/device/code', () => {
@@ -193,7 +204,7 @@ describe('Device-code approval + atomic token issuance', () => {
 
   beforeAll(async () => {
     testUser = await createTestUser('approval');
-    webToken = generateAccessToken(testUser.id, 'web');
+    webToken = await createWebAccessToken(testUser.id);
   });
 
   afterAll(async () => {
@@ -376,7 +387,7 @@ describe('CliDevice registration', () => {
   });
 
   test('CliDevice record is created after successful authorization', async () => {
-    const webToken = generateAccessToken(testUser.id, 'web');
+    const webToken = await createWebAccessToken(testUser.id);
 
     const initRes = await request(app).post('/oauth/device/code').send();
     const { device_code: rawDeviceCode, user_code: userCode } = initRes.body;

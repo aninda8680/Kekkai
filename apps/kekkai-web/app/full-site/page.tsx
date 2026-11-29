@@ -13,7 +13,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-6 h-14 md:h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-5 h-5 bg-brand-primary pixel-corners"></div>
-            <span className="font-display font-bold text-lg tracking-tight uppercase">Cloak-Env</span>
+            <span className="font-display font-bold text-lg tracking-tight uppercase">Cloak</span>
           </div>
           
           <nav className="hidden md:flex items-center gap-8 font-mono text-sm font-medium">
@@ -50,7 +50,7 @@ export default function Home() {
             <div className="w-full lg:w-[55%] flex flex-col items-start z-10">
               <div className="font-mono text-xs font-bold text-brand-dark bg-brand-soft uppercase tracking-widest mb-8 border border-brand-primary/20 px-3 py-1 inline-flex items-center gap-2">
                 <span className="w-1.5 h-1.5 bg-brand-primary"></span>
-                CLOAK-ENV / DEVELOPER SECURITY
+                CLOAK / DEVELOPER SECURITY
               </div>
               
               <h1 className="text-6xl md:text-[5.5rem] font-display font-extrabold tracking-tighter mb-8 text-text-primary uppercase leading-[0.85] text-balance">
@@ -171,7 +171,7 @@ export default function Home() {
             
             {/* BEFORE */}
             <div className="w-full lg:w-1/2 p-12 lg:p-24 border-b lg:border-b-0 lg:border-r border-border-primary flex flex-col justify-center bg-bg-primary/50 relative">
-              <h3 className="font-mono text-text-muted mb-8 font-bold uppercase tracking-widest">Without Cloak-Env</h3>
+              <h3 className="font-mono text-text-muted mb-8 font-bold uppercase tracking-widest">Without Cloak</h3>
               <ul className="space-y-6 font-sans text-xl text-text-secondary">
                 <li className="flex items-center gap-4"><span className="text-accent-orange">✕</span> .env files everywhere</li>
                 <li className="flex items-center gap-4"><span className="text-accent-orange">✕</span> Secrets shared via Slack</li>
@@ -187,7 +187,7 @@ export default function Home() {
 
             {/* AFTER */}
             <div className="w-full lg:w-1/2 p-12 lg:p-24 flex flex-col justify-center bg-brand-primary text-white relative">
-              <h3 className="font-mono text-brand-soft mb-8 font-bold uppercase tracking-widest">With Cloak-Env</h3>
+              <h3 className="font-mono text-brand-soft mb-8 font-bold uppercase tracking-widest">With Cloak</h3>
               <ul className="space-y-6 font-sans text-xl text-brand-soft">
                 <li className="flex items-center gap-4"><span className="text-accent-yellow">✓</span> Encrypted cloud vault</li>
                 <li className="flex items-center gap-4"><span className="text-accent-yellow">✓</span> Projects & Environments</li>
@@ -277,7 +277,7 @@ export default function Home() {
                 
                 {/* API Level */}
                 <div className="w-80 border-brutal bg-bg-elevated p-6 text-center">
-                  <h3 className="font-mono font-bold uppercase mb-4 text-text-primary">Cloak-Env API</h3>
+                  <h3 className="font-mono font-bold uppercase mb-4 text-text-primary">Cloak API</h3>
                   <div className="flex justify-center gap-4 text-xs font-mono text-brand-primary">
                     <span className="bg-brand-soft px-2 py-1">RBAC</span>
                     <span className="bg-brand-soft px-2 py-1">Audit</span>
@@ -497,7 +497,7 @@ export default function Home() {
             <div className="md:col-span-1">
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-6 h-6 bg-brand-dark pixel-corners"></div>
-                <span className="font-display font-bold text-xl tracking-tight uppercase">Cloak-Env</span>
+                <span className="font-display font-bold text-xl tracking-tight uppercase">Cloak</span>
               </div>
               <p className="text-sm font-sans text-text-secondary max-w-xs">
                 Secure environment management for developers.
@@ -535,7 +535,7 @@ export default function Home() {
           <div className="border-t border-border-primary pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
             <div className="font-mono text-xs text-text-secondary flex items-center gap-2">
               <div className="w-2 h-2 bg-text-muted pixel-corners"></div>
-              © {new Date().getFullYear()} CLOAK-ENV
+              © {new Date().getFullYear()} CLOAK
             </div>
             <div className="flex gap-6 font-mono text-xs">
               <Link href="/privacy" className="text-text-secondary hover:text-text-primary">Privacy</Link>

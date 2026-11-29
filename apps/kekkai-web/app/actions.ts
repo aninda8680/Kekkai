@@ -11,79 +11,21 @@
  * possible from any frontend code. See 02-SECURITY-ENV-STORAGE.md §4.
  */
 
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { resolveApiOrigin } from './api-origin';
 
-const DEFAULT_LOCAL_URL = 'http://localhost:4000';
-const DEFAULT_DEPLOYED_URL = 'https://cloak-env.onrender.com';
-
-const LOCAL_API_URL = process.env.LOCAL_API_URL || 
-  (process.env.API_URL?.includes('localhost') || process.env.API_URL?.includes('127.0.0.1')
-    ? process.env.API_URL
-    : DEFAULT_LOCAL_URL);
-
-const DEPLOYED_API_URL = process.env.DEPLOYED_API_URL || 
-  (!process.env.API_URL?.includes('localhost') && !process.env.API_URL?.includes('127.0.0.1') && process.env.API_URL
-    ? process.env.API_URL
-    : DEFAULT_DEPLOYED_URL);
-
-let activeApiUrl: string | null = null;
-let lastCheckTime = 0;
-const HEALTH_CACHE_TTL_MS = 10_000; // 10 seconds cache
-
-/**
- * Dynamically resolves the API base URL:
- * If localhost (e.g. http://localhost:4000) is running and healthy, it is used.
- * Otherwise, falls back to the deployed URL (e.g. https://cloak-env.onrender.com).
- */
+/** Pin all server-side requests to one configured API origin. */
 export async function getApiUrl(): Promise<string> {
-  const now = Date.now();
-  if (activeApiUrl && now - lastCheckTime < HEALTH_CACHE_TTL_MS) {
-    return activeApiUrl;
-  }
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1200);
-    const res = await fetch(`${LOCAL_API_URL}/health`, {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      activeApiUrl = LOCAL_API_URL;
-      lastCheckTime = now;
-      return LOCAL_API_URL;
-    }
-  } catch {
-    // Localhost not reachable
-  }
-
-  activeApiUrl = DEPLOYED_API_URL;
-  lastCheckTime = now;
-  return DEPLOYED_API_URL;
+  return resolveApiOrigin(process.env);
 }
 
-/**
- * Centralized fetch helper that resolves base URL dynamically,
- * with automatic fallback between local and deployed if a network error occurs.
- */
+/** Send only relative API paths to the pinned origin; never retry elsewhere. */
 async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const baseUrl = await getApiUrl();
-  const endpoint = path.startsWith('http') ? path : `${baseUrl}${path}`;
-
-  try {
-    return await fetch(endpoint, options);
-  } catch (err) {
-    const fallbackBase = baseUrl === LOCAL_API_URL ? DEPLOYED_API_URL : LOCAL_API_URL;
-    if (fallbackBase && fallbackBase !== baseUrl && !path.startsWith('http')) {
-      activeApiUrl = fallbackBase;
-      lastCheckTime = Date.now();
-      return await fetch(`${fallbackBase}${path}`, options);
-    }
-    throw err;
-  }
+  if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API path must be relative');
+  return fetch(`${baseUrl}${path}`, options);
 }
 
 async function getToken(): Promise<string | null> {
@@ -138,7 +80,11 @@ export async function login(formData: FormData) {
     maxAge: 15 * 60, // 15 min (matches JWT TTL)
   });
 
-  redirect(returnTo.startsWith('/') ? returnTo : '/dashboard');
+  if (data.user?.role === 'SUPERADMIN') {
+    redirect('/admin');
+  }
+
+  redirect(returnTo.startsWith('/') && returnTo !== '/admin' ? returnTo : '/dashboard');
 }
 
 export async function registerUser(formData: FormData) {
@@ -185,8 +131,10 @@ export async function logout() {
   redirect('/login');
 }
 
+const getCurrentUserCached = cache(async () => apiGet('/auth/me'));
+
 export async function getCurrentUser() {
-  return apiGet('/auth/me');
+  return getCurrentUserCached();
 }
 
 export async function updateProfile(username: string) {
@@ -239,9 +187,13 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
 // ─── Projects ──────────────────────────────────────────────────────────────
 
-export async function getProjects() {
+const getProjectsCached = cache(async () => {
   const data = await apiGet('/projects');
   return data ?? [];
+});
+
+export async function getProjects() {
+  return getProjectsCached();
 }
 
 export async function getProject(projectId: string) {
@@ -802,4 +754,90 @@ export async function removeProjectMember(projectId: string, userId: string) {
   }
   return { success: true };
 }
+
+// ─── Superadmin Platform Actions ──────────────────────────────────────────
+
+export async function getAdminStats() {
+  return apiGet('/admin/stats');
+}
+
+export async function getAdminUsers(search = '', page = 1, limit = 20) {
+  const query = new URLSearchParams({
+    search,
+    page: String(page),
+    limit: String(limit),
+  }).toString();
+  return apiGet(`/admin/users?${query}`);
+}
+
+export async function updateUserRole(userId: string, role: 'USER' | 'SUPERADMIN') {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/admin/users/${userId}/role`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ role }),
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to update user role' };
+  }
+  return { success: true, message: data.message, user: data.user };
+}
+
+export async function toggleUserLock(userId: string, locked: boolean) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/admin/users/${userId}/lock`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ locked }),
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to update user lock status' };
+  }
+  return { success: true, message: data.message, user: data.user };
+}
+
+export async function deleteAdminUser(userId: string) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  const res = await apiFetch(`/api/admin/users/${userId}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    return { error: data?.error || 'Failed to delete user' };
+  }
+  return { success: true, message: data.message, deletedUserId: data.deletedUserId };
+}
+
+export async function getAdminProjects(page = 1, limit = 20) {
+  return apiGet(`/admin/projects?page=${page}&limit=${limit}`);
+}
+
+export async function getAdminAuditLogs(page = 1, limit = 30) {
+  return apiGet(`/admin/audit?page=${page}&limit=${limit}`);
+}
+
+export async function getAdminSystemInfo() {
+  return apiGet('/admin/system');
+}
+
 

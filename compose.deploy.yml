@@ -1,0 +1,53 @@
+# Staging and production use the same prebuilt, digest-pinned images.
+# Database and Redis are private, TLS-protected external services.
+# A trusted HTTPS reverse proxy on this host forwards only to the loopback ports.
+name: ${DEPLOY_PROJECT:?Set a unique staging or production project name}
+
+services:
+  api:
+    image: ${API_IMAGE:?Set an immutable API image digest}
+    pull_policy: always
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: ${DATABASE_URL:?Set through the deployment secret provider}
+      REDIS_URL: ${REDIS_URL:?Set through the deployment secret provider}
+      JWT_SECRET: ${JWT_SECRET:?Set through the deployment secret provider}
+      MASTER_KEK: ${MASTER_KEK:-}
+      MASTER_KEKS: ${MASTER_KEKS:-}
+      ACTIVE_KEK_VERSION: ${ACTIVE_KEK_VERSION:-}
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?Set through the deployment secret provider}
+      AUDIT_HMAC_KEY_VERSION: ${AUDIT_HMAC_KEY_VERSION:-v1}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set the HTTPS dashboard origin}
+      FRONTEND_URL: ${FRONTEND_URL:?Set the HTTPS dashboard origin}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+    ports:
+      - "127.0.0.1:${API_LOOPBACK_PORT:?Set a unique host port}:4000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    mem_limit: 768m
+    restart: unless-stopped
+
+  web:
+    image: ${WEB_IMAGE:?Set an immutable web image digest}
+    pull_policy: always
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      API_URL: ${API_URL:?Set the HTTPS API origin}
+    ports:
+      - "127.0.0.1:${WEB_LOOPBACK_PORT:?Set a unique host port}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=1000,gid=1000
+      - /app/apps/kekkai-web/.next/cache:rw,nosuid,size=64m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    mem_limit: 768m
+    restart: unless-stopped

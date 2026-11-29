@@ -3,7 +3,12 @@ dist/
 build/
 .env
 .env.*
+!.env.development.example
+!.env.deploy.example
 !.env.example
+*.env.bak
+*.env.bak.*
+*.tsbuildinfo
 .DS_Store
 .kekkai/
 .cloak-env/
