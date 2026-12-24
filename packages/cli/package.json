@@ -1,7 +1,7 @@
 {
   "name": "cloak-env",
   "type": "module",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "CLOAK-ENV CLI — Secure developer secret vault",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
