@@ -1,10 +1,21 @@
 import { getAdminAuditLogs } from '../../actions';
 import { ShieldAlert, CheckCircle, AlertTriangle } from 'lucide-react';
 
+interface AdminAuditLog {
+  id: string;
+  createdAt: string;
+  action: string;
+  actorRef: string | null;
+  userId: string | null;
+  resourceType: string | null;
+  resourceKey: string | null;
+  ipAddress: string | null;
+  rowHash: string | null;
+}
+
 export default async function AdminAuditPage() {
   const data = await getAdminAuditLogs(1, 50).catch(() => null);
-  const logs = data?.logs || [];
-  const pagination = data?.pagination || { page: 1, limit: 50, totalCount: 0, totalPages: 1 };
+  const logs: AdminAuditLog[] = data?.logs || [];
 
   return (
     <div className="space-y-6">
@@ -41,7 +52,7 @@ export default async function AdminAuditPage() {
                 </td>
               </tr>
             ) : (
-              logs.map((log: any) => {
+              logs.map((log) => {
                 const hasHash = Boolean(log.rowHash);
 
                 return (

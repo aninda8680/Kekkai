@@ -15,10 +15,10 @@
     "db:generate": "prisma generate"
   },
   "dependencies": {
-    "cloak-env-shared": "*",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "argon2": "^0.40.1",
+    "cloak-env-shared": "*",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
@@ -26,6 +26,7 @@
     "express-rate-limit": "^8.7.0",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
     "rate-limit-redis": "^6.0.1",
     "redis": "^6.2.1",

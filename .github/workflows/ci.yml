@@ -107,6 +107,9 @@ jobs:
       - name: Run Prisma migrations
         run: npx prisma migrate deploy --schema=prisma/schema.prisma
 
+      - name: Build CLI for API integration tests
+        run: npm run build -w cloak-env
+
       - name: Run security tests
         run: npx vitest run --reporter=verbose
         working-directory: apps/api
@@ -194,7 +197,7 @@ jobs:
       - name: Install Linux libsecret for keytar
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --workspace cloak-env --include-workspace-root=false --no-audit --no-fund
       - run: npm run build -w cloak-env
       - run: npm run test -w cloak-env
 

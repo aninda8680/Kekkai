@@ -33,9 +33,9 @@ test('1. Main help does not list removed commands or flags', () => {
   assert.ok(stdout.includes('export'), 'export should be listed');
 });
 
-test('2. auth help does not list removed flags like --local or --verbose', () => {
+test('2. auth help lists --local and --host, and does not list removed --verbose', () => {
   const loginHelp = runCli('auth login --help').stdout;
-  assert.ok(!loginHelp.includes('--local'), '--local should not be listed');
+  assert.ok(loginHelp.includes('--local'), '--local should be listed');
   assert.ok(loginHelp.includes('--host'), '--host should be listed');
 
   const statusHelp = runCli('auth status --help').stdout;
@@ -109,4 +109,11 @@ test('10. audit help lists filtering flags', () => {
   assert.ok(auditHelp.includes('--env'), 'audit --env');
   assert.ok(auditHelp.includes('--since'), 'audit --since');
   assert.ok(auditHelp.includes('--json'), 'audit --json');
+});
+
+test('11. update command is listed in help', () => {
+  const mainHelp = runCli('--help').stdout;
+  assert.ok(mainHelp.includes('update'), 'main help should list update');
+  const updateHelp = runCli('update --help').stdout;
+  assert.ok(updateHelp.includes('Update cloak-env CLI'), 'update --help should describe update');
 });

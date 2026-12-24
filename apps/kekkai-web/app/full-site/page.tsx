@@ -160,7 +160,7 @@ export default function Home() {
               <span className="bg-bg-secondary px-4 py-2 border border-border-primary">DRIFT</span>
               <span className="bg-bg-secondary px-4 py-2 border border-border-primary">LEAKS</span>
               <span className="bg-bg-secondary px-4 py-2 border border-border-primary">CONFUSION</span>
-              <span className="bg-bg-secondary px-4 py-2 border border-border-primary">"IT WORKS ON MY MACHINE"</span>
+              <span className="bg-bg-secondary px-4 py-2 border border-border-primary">&quot;IT WORKS ON MY MACHINE&quot;</span>
             </div>
           </div>
         </section>

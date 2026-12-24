@@ -20,6 +20,9 @@ services:
       AUDIT_HMAC_KEY_VERSION: ${AUDIT_HMAC_KEY_VERSION:-v1}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set the HTTPS dashboard origin}
       FRONTEND_URL: ${FRONTEND_URL:?Set the HTTPS dashboard origin}
+      API_URL: ${API_URL:?Set the public HTTPS API origin for verification links}
+      SMTP_URL: ${SMTP_URL:?Set through the deployment secret provider}
+      EMAIL_FROM: ${EMAIL_FROM:?Set the verified sender email address}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
     ports:
       - "127.0.0.1:${API_LOOPBACK_PORT:?Set a unique host port}:4000"

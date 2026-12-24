@@ -4,7 +4,7 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import prisma from '../db/prisma';
-import { generateAccessToken } from '../auth/tokens';
+import { issueTestAccessToken } from './auth-fixtures';
 import crypto from 'node:crypto';
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || '';
@@ -50,13 +50,13 @@ describe('Phase 2 & Phase 3 — Permissions & Lifecycle', { timeout: 45000 }, ()
 
   beforeAll(async () => {
     owner = await createTestUser('perm-owner');
-    ownerCliToken = generateAccessToken(owner.id, 'cli');
+    ownerCliToken = await issueTestAccessToken(prisma, owner.id, 'cli');
 
     dev = await createTestUser('perm-dev');
-    devCliToken = generateAccessToken(dev.id, 'cli');
+    devCliToken = await issueTestAccessToken(prisma, dev.id, 'cli');
 
     viewer = await createTestUser('perm-viewer');
-    viewerCliToken = generateAccessToken(viewer.id, 'cli');
+    viewerCliToken = await issueTestAccessToken(prisma, viewer.id, 'cli');
 
     const timestamp = Date.now();
     project = await prisma.project.create({

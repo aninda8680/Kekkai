@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
-const CLI_DIR = path.resolve(import.meta.dirname, '..');
-const CRED_MODULE_URL = pathToFileURL(path.join(CLI_DIR, 'dist', 'credentials.js')).href;
+const CLI_DIR = fileURLToPath(new URL('../', import.meta.url));
+const CRED_MODULE_URL = new URL('../dist/credentials.js', import.meta.url).href;
 
 function runInIsolatedHome(fnBody, extraEnv = {}) {
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cloak-cli-xplat-'));

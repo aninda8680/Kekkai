@@ -1,3 +1,4 @@
+import type { UserItem } from './users/UsersClient';
 import Link from 'next/link';
 import { getAdminStats, getAdminSystemInfo, getAdminUsers } from '../actions';
 import { Users, FolderGit2, Key, ShieldCheck, Activity, ArrowRight, ShieldAlert } from 'lucide-react';
@@ -25,7 +26,7 @@ export default async function AdminOverviewPage() {
     uptimeSeconds: 0,
   };
 
-  const recentUsers = usersData?.users || [];
+  const recentUsers: UserItem[] = usersData?.users || [];
 
   return (
     <div className="space-y-8">
@@ -142,7 +143,7 @@ export default async function AdminOverviewPage() {
                     </td>
                   </tr>
                 ) : (
-                  recentUsers.map((u: any) => (
+                  recentUsers.map((u) => (
                     <tr key={u.id} className="hover:bg-white/[.02]">
                       <td className="py-3 px-4">
                         <div className="font-semibold text-[#EDEDED]">@{u.username || 'unknown'}</div>

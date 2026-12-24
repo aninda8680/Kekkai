@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateProfile, changePassword, revokeWebSession, revokeCliDevice } from '@/app/actions';
 import { TypedConfirmationModal } from '@/components/TypedConfirmationModal';
-import { ThemeToggle, setAppTheme, getAppTheme } from '@/components/ThemeToggle';
+import { ThemeToggle, setAppTheme, useAppTheme } from '@/components/ThemeToggle';
 import { copyToClipboard as copyUtil } from '@/components/copy-utils';
 
 interface UserData {
@@ -35,34 +35,18 @@ export function ProfileSettingsClient({
   initialUser,
   initialWebSessions,
   initialCliDevices,
+  referenceTime,
 }: {
   initialUser: UserData | null;
   initialWebSessions: WebSessionData[];
   initialCliDevices: CliDeviceData[];
+  referenceTime: number;
 }) {
   const router = useRouter();
 
   // Active tab state
   const [activeTab, setActiveTab] = useState<'profile' | 'appearance' | 'devices' | 'security'>('profile');
-  const [currentAppTheme, setCurrentAppTheme] = useState<'light' | 'dark'>('dark');
-
-  useEffect(() => {
-    setCurrentAppTheme(getAppTheme());
-    const syncTheme = (e?: Event) => {
-      const detail = (e as CustomEvent)?.detail;
-      if (detail === 'dark' || detail === 'light') {
-        setCurrentAppTheme(detail);
-      } else {
-        setCurrentAppTheme(getAppTheme());
-      }
-    };
-    window.addEventListener('cloak-theme-change', syncTheme);
-    window.addEventListener('storage', syncTheme);
-    return () => {
-      window.removeEventListener('cloak-theme-change', syncTheme);
-      window.removeEventListener('storage', syncTheme);
-    };
-  }, []);
+  const currentAppTheme = useAppTheme() ?? 'dark';
 
   // User state
   const [user, setUser] = useState<UserData | null>(initialUser);
@@ -99,7 +83,7 @@ export function ProfileSettingsClient({
   // 30-day username change limit calculation
   const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
   const lastChangedDate = user?.usernameChangedAt ? new Date(user.usernameChangedAt) : null;
-  const timeSinceChange = lastChangedDate ? Date.now() - lastChangedDate.getTime() : null;
+  const timeSinceChange = lastChangedDate ? Math.max(0, referenceTime - lastChangedDate.getTime()) : null;
   const isCooldownActive = timeSinceChange !== null && timeSinceChange < THIRTY_DAYS_MS;
   const remainingCooldownDays = isCooldownActive && timeSinceChange !== null
     ? Math.ceil((THIRTY_DAYS_MS - timeSinceChange) / (24 * 60 * 60 * 1000))

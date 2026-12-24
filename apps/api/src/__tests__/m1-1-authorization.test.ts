@@ -17,7 +17,8 @@ import request from 'supertest';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import prisma from '../db/prisma';
-import { generateAccessToken, hashToken } from '../auth/tokens';
+import { hashToken } from '../auth/tokens';
+import { issueTestAccessToken } from './auth-fixtures';
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || '';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-at-least-32-characters-long';
@@ -99,8 +100,8 @@ describe('Milestone 1.1 — Authorization, Scope & Route Hardening', () => {
       },
     });
 
-    ownerCliToken = generateAccessToken(userOwner.id, 'cli');
-    viewerCliToken = generateAccessToken(userViewer.id, 'cli');
+    ownerCliToken = await issueTestAccessToken(prisma, userOwner.id, 'cli');
+    viewerCliToken = await issueTestAccessToken(prisma, userViewer.id, 'cli');
 
     // Create a service token scoped to projectA, devEnvA
     rawServiceTokenA = `cloak_svc_${crypto.randomBytes(32).toString('hex')}`;

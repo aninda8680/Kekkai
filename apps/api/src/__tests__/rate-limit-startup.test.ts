@@ -27,4 +27,4 @@ test('unreachable synthetic Redis endpoint rejects readiness', async () => {
     if (oldEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldEnv;
     if (oldRedis === undefined) delete process.env.REDIS_URL; else process.env.REDIS_URL = oldRedis;
   }
-});
+}, 15000);

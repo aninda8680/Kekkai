@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
-import { execSync, execFileSync, spawn } from 'node:child_process';
+import { execSync, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { getAccessToken, getRefreshToken, storeAccessToken, storeRefreshToken, clearCredentials } from './credentials.js';
 
 // ─── Configuration ─────────────────────────────────────────────────────────
@@ -40,6 +40,7 @@ const LOCAL_CONFIG_FILE = '.cloak-env/config.json';
  *  6. Default production host
  */
 const DEFAULT_HOST = 'https://cloak-env.onrender.com';
+const LOCAL_HOST = 'http://localhost:4000';
 let runtimeHostOverride: string | undefined;
 let warnedGhostEnvHost = false;
 let warnedGhostEnvToken = false;
@@ -97,6 +98,8 @@ interface GlobalConfig {
   expiresAt?: number;      // ms timestamp for auth status without network call
   email?: string;          // DEPRECATED — kept for backward compat (use user.email)
   username?: string;
+  lastUpdateCheck?: number;
+  latestVersion?: string;
 }
 
 interface LocalConfig {
@@ -607,7 +610,7 @@ const program = new Command();
 
 const cliPackageVersion = (() => {
   try {
-    const pkgPath = path.resolve(__dirname, '..', 'package.json');
+    const pkgPath = new URL('../package.json', import.meta.url);
     return (JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string }).version || '0.0.0';
   } catch {
     return '0.0.0';
@@ -629,9 +632,13 @@ async function runAuthLogin(opts: {
   noBrowser?: boolean;
   api?: string;
   host?: string;
+  local?: boolean;
 }) {
   // ── Resolve the host for this session ──
-  const sessionHost = opts.host || opts.api;
+  const explicitHost = opts.host || opts.api;
+  const sessionHost = explicitHost
+    || (opts.local ? LOCAL_HOST : undefined)
+    || (!process.env.CLOAK_ENV_HOST && !process.env.GHOST_ENV_HOST ? DEFAULT_HOST : undefined);
   if (sessionHost) {
     setRuntimeHost(sessionHost);
     process.env.CLOAK_ENV_HOST = sessionHost;
@@ -764,7 +771,11 @@ async function runAuthLogin(opts: {
 
       // ── Step 5: Save credentials ──
       const config = loadGlobalConfig();
-      config.host         = sessionHost || config.host || DEFAULT_HOST;
+      const resolvedHost = sessionHost || apiUrl || DEFAULT_HOST;
+      if (config.host && config.host !== resolvedHost) {
+        delete config.webUrl;
+      }
+      config.host         = resolvedHost;
       config.accessToken  = accessToken;
       config.refreshToken = refreshToken;
       delete config.expiresAt; // Access JWT expires; refresh credential is stored separately.
@@ -801,6 +812,7 @@ authCmd
   .description('Authenticate with CLOAK-ENV (device-code flow — no password in CLI)')
   .option('--no-browser', 'Print the URL instead of opening a browser')
   .option('--host <url>', 'Use a custom CLOAK-ENV host URL')
+  .option('--local', 'Use local development server (http://localhost:4000)')
   .action(async (opts) => runAuthLogin(opts));
 
 // ─── auth status ───────────────────────────────────────────────────────────
@@ -2791,9 +2803,97 @@ hookCmd
     console.log(chalk.green('✓ Pre-commit hook installed at .git/hooks/pre-commit'));
   });
 
+// ─── UPDATE ───────────────────────────────────────────────────────────────
+
+const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const NPM_REGISTRY_LATEST_URL = 'https://registry.npmjs.org/cloak-env/latest';
+
+function isNewerVersion(current: string, latest: string): boolean {
+  const parse = (v: string) => v.replace(/^v/, '').split('-')[0].split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const [cMaj = 0, cMin = 0, cPat = 0] = parse(current);
+  const [lMaj = 0, lMin = 0, lPat = 0] = parse(latest);
+  if (lMaj !== cMaj) return lMaj > cMaj;
+  if (lMin !== cMin) return lMin > cMin;
+  return lPat > cPat;
+}
+
+async function fetchLatestCliVersion(timeoutMs = 1500): Promise<string | null> {
+  try {
+    const res = await fetch(NPM_REGISTRY_LATEST_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { version?: string };
+    return typeof data.version === 'string' ? data.version.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshLatestVersionIfStale(): Promise<void> {
+  const config = loadGlobalConfig();
+  if (config.lastUpdateCheck && Date.now() - config.lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) {
+    return;
+  }
+  const latest = await fetchLatestCliVersion(1500);
+  if (!latest) return;
+  const updated = loadGlobalConfig();
+  updated.lastUpdateCheck = Date.now();
+  updated.latestVersion = latest;
+  saveGlobalConfig(updated);
+}
+
+function printUpdateNoticeIfAvailable(): void {
+  const config = loadGlobalConfig();
+  if (!config.latestVersion || !isNewerVersion(cliPackageVersion, config.latestVersion)) return;
+  process.stderr.write(
+    `\n${chalk.yellow(`Update available: ${cliPackageVersion} → ${config.latestVersion}.`)} Run: ${chalk.cyan('cloak-env update')}\n`
+  );
+}
+
+program
+  .command('update')
+  .description('Update cloak-env CLI to the latest version from npm')
+  .action(async () => {
+    const spinner = ora({ text: 'Checking for updates...', color: 'cyan' }).start();
+    const latest = await fetchLatestCliVersion(5000);
+    if (!latest) {
+      spinner.fail('Could not reach npm registry to check for updates.');
+      process.exit(1);
+    }
+
+    const config = loadGlobalConfig();
+    config.lastUpdateCheck = Date.now();
+    config.latestVersion = latest;
+    saveGlobalConfig(config);
+
+    if (!isNewerVersion(cliPackageVersion, latest)) {
+      spinner.succeed(chalk.green(`Already on the latest version (${cliPackageVersion}).`));
+      return;
+    }
+
+    spinner.text = `Updating cloak-env (${cliPackageVersion} → ${latest})...`;
+    spinner.stop();
+
+    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const result = spawnSync(npmCmd, ['install', '-g', `cloak-env@${latest}`], {
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+
+    if (result.status !== 0) {
+      console.error(chalk.red(`✗ Update failed. Try running manually: npm install -g cloak-env@${latest}`));
+      process.exit(result.status ?? 1);
+    }
+
+    console.log(chalk.green(`✓ Updated cloak-env to ${latest}.`));
+  });
+
 const cliArgs = process.argv.slice(2);
 const helpOnly = cliArgs.length === 0 || cliArgs.includes('--help') || cliArgs.includes('-h') || cliArgs.includes('--version') || cliArgs.includes('-V');
 const removedCommand = cliArgs[0] === 'env' && cliArgs[1] === 'switch';
+const skipUpdateCheck = helpOnly || removedCommand || cliArgs[0] === 'update' || Boolean(process.env.CI) || Boolean(process.env.CLOAK_ENV_NO_UPDATE_CHECK);
 (async () => {
   if (!helpOnly && !removedCommand) {
     try {
@@ -2804,12 +2904,17 @@ const removedCommand = cliArgs[0] === 'env' && cliArgs[1] === 'switch';
       return;
     }
   }
+  const updateCheckPromise = !skipUpdateCheck ? refreshLatestVersionIfStale() : Promise.resolve();
   try {
     await program.parseAsync();
   } catch (err: any) {
     const msg = err?.code || err?.cause?.code || 'Request or command failed';
     process.stderr.write(`CLOAK-ENV CLI error: ${msg}\n`);
     process.exitCode = 1;
+  }
+  if (!skipUpdateCheck) {
+    await Promise.race([updateCheckPromise, new Promise((resolve) => setTimeout(resolve, 800))]);
+    printUpdateNoticeIfAvailable();
   }
 })();
 

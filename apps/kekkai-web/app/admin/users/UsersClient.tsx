@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateUserRole, toggleUserLock, deleteAdminUser } from '../../actions';
-import { Shield, ShieldAlert, Lock, Unlock, Search, Check, AlertCircle, Trash2 } from 'lucide-react';
+import { Shield, Lock, Unlock, Search, Check, AlertCircle, Trash2 } from 'lucide-react';
 
-interface UserItem {
+export interface UserItem {
   id: string;
   email: string;
   username: string | null;
@@ -17,20 +17,11 @@ interface UserItem {
   membershipsCount: number;
 }
 
-interface Pagination {
-  page: number;
-  limit: number;
-  totalCount: number;
-  totalPages: number;
-}
-
 export function UsersClient({
   initialUsers,
-  initialPagination,
   currentUserId,
 }: {
   initialUsers: UserItem[];
-  initialPagination: Pagination;
   currentUserId: string;
 }) {
   const router = useRouter();

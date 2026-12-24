@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { revokeWebSession, revokeCliDevice } from '@/app/actions';
 import { TypedConfirmationModal } from '@/components/TypedConfirmationModal';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function SessionsClient({ 
   initialWebSessions, 
   initialCliDevices 

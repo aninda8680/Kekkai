@@ -6,19 +6,12 @@ import {
   Lock,
   Cpu,
   Database,
-  FileCode,
   CheckCircle2,
-  Terminal,
-  ArrowRight,
   HardDrive,
-  AlertTriangle,
-  Layers,
-  Zap,
   Key,
   ChevronRight,
   ShieldAlert,
   Server,
-  Network,
 } from "lucide-react";
 
 export const metadata = {
@@ -194,19 +187,19 @@ export default function WorkingPage() {
                   <span className="text-[#7CFFB2]">packages/cli/src/commands/run.ts</span>
                 </div>
                 <pre className="text-xs leading-6 overflow-x-auto text-[#8A8A8F]">
-                  <span className="text-[#8A8A8F]">// 1. Retrieve & decrypt vault secrets into memory over TLS</span>{"\n"}
+                  <span className="text-[#8A8A8F]">{"// 1. Retrieve & decrypt vault secrets into memory over TLS"}</span>{"\n"}
                   <span className="text-[#EDEDED]">const</span> secrets = <span className="text-[#7CFFB2]">await</span> api.pullEnvironmentSecrets(envId);{"\n"}
                   {"\n"}
-                  <span className="text-[#8A8A8F]">// 2. Merge decrypted key-values into virtual child process environment</span>{"\n"}
+                  <span className="text-[#8A8A8F]">{"// 2. Merge decrypted key-values into virtual child process environment"}</span>{"\n"}
                   <span className="text-[#EDEDED]">const</span> childEnv = &#123; ...process.env, ...secrets &#125;;{"\n"}
                   {"\n"}
-                  <span className="text-[#8A8A8F]">// 3. Spawn child process without touching disk storage</span>{"\n"}
+                  <span className="text-[#8A8A8F]">{"// 3. Spawn child process without touching disk storage"}</span>{"\n"}
                   <span className="text-[#EDEDED]">const</span> child = spawn(command, args, &#123;{"\n"}
                   {"  "}env: childEnv,{"\n"}
                   {"  "}stdio: &quot;inherit&quot;,{"\n"}
                   &#125;);{"\n"}
                   {"\n"}
-                  <span className="text-[#8A8A8F]">// 4. Automatic memory cleanup on process termination</span>{"\n"}
+                  <span className="text-[#8A8A8F]">{"// 4. Automatic memory cleanup on process termination"}</span>{"\n"}
                   child.on(&quot;exit&quot;, (code) =&gt; process.exit(code ?? 0));
                 </pre>
               </div>

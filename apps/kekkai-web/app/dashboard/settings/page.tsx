@@ -3,11 +3,16 @@ import { getSessions, getCurrentUser } from '@/app/actions';
 import { ProfileSettingsClient } from './ProfileSettingsClient';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
-export default async function SettingsPage() {
+async function getSettingsData() {
   const [sessionsData, userData] = await Promise.all([
     getSessions().catch(() => null),
     getCurrentUser().catch(() => null),
   ]);
+  return { sessionsData, userData, referenceTime: Date.now() };
+}
+
+export default async function SettingsPage() {
+  const { sessionsData, userData, referenceTime } = await getSettingsData();
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -29,6 +34,7 @@ export default async function SettingsPage() {
         initialUser={userData}
         initialWebSessions={sessionsData?.webSessions || []}
         initialCliDevices={sessionsData?.cliDevices || []}
+        referenceTime={referenceTime}
       />
     </div>
   );

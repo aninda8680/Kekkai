@@ -4,7 +4,7 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import prisma from '../db/prisma';
-import { generateAccessToken } from '../auth/tokens';
+import { issueTestAccessToken } from './auth-fixtures';
 import { hashInviteToken } from '../services/invites.service';
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || '';
@@ -76,15 +76,15 @@ describe('Phase 1 — Team Invites & Member Management', { timeout: 30000 }, () 
 
   beforeAll(async () => {
     ownerUser = await createTestUser('owner');
-    ownerToken = generateAccessToken(ownerUser.id, 'web');
+    ownerToken = await issueTestAccessToken(prisma, ownerUser.id, 'web');
 
     project = await createTestProject(ownerUser.id);
 
     inviteeUser = await createTestUser('invitee');
-    inviteeToken = generateAccessToken(inviteeUser.id, 'web');
+    inviteeToken = await issueTestAccessToken(prisma, inviteeUser.id, 'web');
 
     otherUser = await createTestUser('other');
-    otherToken = generateAccessToken(otherUser.id, 'web');
+    otherToken = await issueTestAccessToken(prisma, otherUser.id, 'web');
   });
 
   test('1. Owner can create invite, token is returned and stored as SHA-256 hash', async () => {
@@ -213,7 +213,7 @@ describe('Phase 1 — Team Invites & Member Management', { timeout: 30000 }, () 
 
     // Generate a fresh invite to test double accept
     const testUser = await createTestUser('double');
-    const testToken = generateAccessToken(testUser.id, 'web');
+    const testToken = await issueTestAccessToken(prisma, testUser.id, 'web');
 
     const createRes = await request(app)
       .post(`/api/projects/${project.id}/invites`)
@@ -241,7 +241,7 @@ describe('Phase 1 — Team Invites & Member Management', { timeout: 30000 }, () 
 
   test('7. Revoking an invite prevents acceptance', async () => {
     const testUser = await createTestUser('revokable');
-    const testToken = generateAccessToken(testUser.id, 'web');
+    const testToken = await issueTestAccessToken(prisma, testUser.id, 'web');
 
     const createRes = await request(app)
       .post(`/api/projects/${project.id}/invites`)

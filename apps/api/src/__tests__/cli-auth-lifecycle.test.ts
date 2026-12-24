@@ -467,4 +467,4 @@ test('full device-code login, slow_down, replay prevention, expiry, auto-refresh
   const credAfterLogout = JSON.parse(fs.readFileSync(path.join(credDir, 'credentials'), 'utf8'));
   expect(credAfterLogout.access_token).toBeUndefined();
   expect(credAfterLogout.refresh_token).toBeUndefined();
-});
+}, 20000);

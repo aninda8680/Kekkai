@@ -23,7 +23,7 @@ COPY apps/kekkai-web ./apps/kekkai-web
 
 # Build Next.js with standalone output
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build -w cloak-env-web
+RUN API_URL=https://api.build.invalid npm run build -w cloak-env-web
 
 # ── Stage 2: Production runner ──────────────────────────────────────
 FROM node:22.23.5-alpine3.24 AS runner

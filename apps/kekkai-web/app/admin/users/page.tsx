@@ -9,7 +9,6 @@ export default async function AdminUsersPage() {
   ]);
 
   const users = usersData?.users || [];
-  const pagination = usersData?.pagination || { page: 1, limit: 50, totalCount: 0, totalPages: 1 };
 
   return (
     <div className="space-y-6">
@@ -28,7 +27,6 @@ export default async function AdminUsersPage() {
 
       <UsersClient
         initialUsers={users}
-        initialPagination={pagination}
         currentUserId={currentUser?.id || ''}
       />
     </div>

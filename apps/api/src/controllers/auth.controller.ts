@@ -19,7 +19,9 @@
  */
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import prisma from '../db/prisma';
+import { sendVerificationEmail } from '../services/mailer';
 import { hashPassword, verifyPassword } from '../crypto/password';
 import {
   generateAccessToken,
@@ -89,42 +91,60 @@ export const register = async (req: Request, res: Response) => {
   // HIBP check removed for now per user request
 
   // P0.7: Generic message — don't reveal whether email exists
-  const existingEmail = await prisma.user.findUnique({ where: { email } });
-  if (existingEmail) {
-    // Same 201 shape so timing/message don't enumerate emails
-    // We still create a fake delay to resist timing analysis
-    await hashPassword('timing-normalisation-dummy-value');
-    return res.status(409).json({ error: 'An account with this email already exists' });
+  const now = new Date();
+  const verification = {
+    emailVerifyToken: crypto.randomBytes(32).toString('hex'),
+    emailVerifyExpires: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+  };
+  const existing = await prisma.user.findUnique({ where: { email } });
+  let user;
+  if (existing) {
+    const validPassword = await verifyPassword(existing.passwordHash, password);
+    if (existing.emailVerified || existing.username !== username || !validPassword) {
+      return res.status(409).json({ error: 'An account with this email already exists' });
+    }
+
+    // A retry reuses the existing link until it expires so older messages still work.
+    await prisma.user.updateMany({
+      where: {
+        id: existing.id,
+        emailVerified: false,
+        OR: [
+          { emailVerifyToken: null },
+          { emailVerifyExpires: null },
+          { emailVerifyExpires: { lte: now } },
+        ],
+      },
+      data: verification,
+    });
+    user = await prisma.user.findUniqueOrThrow({ where: { id: existing.id } });
+  } else {
+    if (await prisma.user.findUnique({ where: { username } })) {
+      return res.status(409).json({ error: 'An account with this username already exists' });
+    }
+    try {
+      user = await prisma.user.create({
+        data: { email, username, passwordHash: await hashPassword(password), ...verification },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return res.status(409).json({ error: 'An account with this email or username already exists' });
+      }
+      throw error;
+    }
   }
 
-  const existingUsername = await prisma.user.findUnique({ where: { username } });
-  if (existingUsername) {
-    return res.status(409).json({ error: 'An account with this username already exists' });
+  if (user.emailVerifyToken) {
+    try {
+      await sendVerificationEmail(user.email, user.emailVerifyToken);
+    } catch {
+      console.error('[auth] Failed to send verification email');
+      return res.status(503).json({ error: 'Verification email could not be sent. Retry registration with the same details.' });
+    }
   }
 
-  const passwordHash = await hashPassword(password);
-  const emailVerifyToken = crypto.randomBytes(32).toString('hex');
-  const emailVerifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-  const user = await prisma.user.create({
-    data: {
-      email,
-      username,
-      passwordHash,
-      emailVerifyToken,
-      emailVerifyExpires,
-      emailVerified: false,
-    },
-  });
-
-  // TODO: send verification email in production (sendVerificationEmail(email, emailVerifyToken))
-  // For local dev: log the token (redactLogger will not strip this — it's not secret-shaped)
-  if (!isProduction) {
-    process.stdout.write(`[DEV] Email verify token for ${email}: /api/auth/verify-email?token=${emailVerifyToken}\n`);
-  }
-
-  return res.status(201).json({
-    message: 'Account created. Check your email to verify your address before creating projects.',
+  return res.status(existing ? 200 : 201).json({
+    message: 'Check your email for your verification link.',
     user: { id: user.id, email: user.email, username: user.username },
   });
 };
@@ -132,20 +152,20 @@ export const register = async (req: Request, res: Response) => {
 // ─── Email Verification ───────────────────────────────────────────────────
 
 export const verifyEmail = async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
   const { token } = req.query;
   if (!token || typeof token !== 'string') {
     return res.status(400).json({ error: 'Invalid verification token' });
   }
 
-  const user = await prisma.user.findUnique({ where: { emailVerifyToken: token } });
-  if (!user || !user.emailVerifyExpires || user.emailVerifyExpires < new Date()) {
-    return res.status(400).json({ error: 'Verification token is invalid or expired' });
-  }
-
-  await prisma.user.update({
-    where: { id: user.id },
+  const result = await prisma.user.updateMany({
+    where: { emailVerifyToken: token, emailVerifyExpires: { gt: new Date() }, emailVerified: false },
     data: { emailVerified: true, emailVerifyToken: null, emailVerifyExpires: null },
   });
+  if (result.count === 0) {
+    return res.status(400).json({ error: 'Verification token is invalid or expired' });
+  }
 
   return res.json({ message: 'Email verified. You can now create projects.' });
 };

@@ -65,7 +65,7 @@ export default function Home() {
             <p className="mb-7 font-mono text-[11px] uppercase tracking-[.16em] text-[#7CFFB2]">
               Self-hosted secret vault
             </p>
-            <h1 className="hero-title max-w-4xl text-[clamp(3rem,8vw,6.5rem)] font-medium leading-[.92] tracking-[-.06em]">
+            <h1 className="hero-title font-tomorrow max-w-4xl text-[clamp(2.75rem,7.2vw,6rem)] font-medium leading-[1.02] tracking-[-.035em]">
               <span>Your secrets, encrypted.</span>
               <span>Your disk, clean.</span>
             </h1>

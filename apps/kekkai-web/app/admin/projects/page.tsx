@@ -1,10 +1,21 @@
 import { getAdminProjects } from '../../actions';
 import { FolderGit2, ShieldCheck } from 'lucide-react';
 
+interface AdminProject {
+  id: string;
+  name: string;
+  slug: string;
+  owner: { username: string | null; email: string };
+  environmentsCount: number;
+  membersCount: number;
+  serviceTokensCount: number;
+  kekVersion: string;
+  createdAt: string;
+}
+
 export default async function AdminProjectsPage() {
   const data = await getAdminProjects(1, 50).catch(() => null);
-  const projects = data?.projects || [];
-  const pagination = data?.pagination || { page: 1, limit: 50, totalCount: 0, totalPages: 1 };
+  const projects: AdminProject[] = data?.projects || [];
 
   return (
     <div className="space-y-6">
@@ -42,7 +53,7 @@ export default async function AdminProjectsPage() {
                 </td>
               </tr>
             ) : (
-              projects.map((p: any) => (
+              projects.map((p) => (
                 <tr key={p.id} className="hover:bg-white/[.02]">
                   <td className="py-3.5 px-4">
                     <div className="font-semibold text-[#EDEDED]">{p.name}</div>

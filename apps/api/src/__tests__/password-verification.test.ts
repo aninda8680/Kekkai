@@ -1,7 +1,7 @@
-import { describe, test, expect, beforeAll, afterAll } from 'vitest';
+import { describe, test, expect, vi, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import prisma from '../db/prisma';
-import { generateAccessToken } from '../auth/tokens';
+import { issueTestAccessToken } from './auth-fixtures';
 import { hashPassword } from '../crypto/password';
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || '';
@@ -30,12 +30,13 @@ describe('POST /api/auth/verify-password (Step-up authentication)', () => {
       },
     });
     userId = user.id;
-    userToken = generateAccessToken(userId, 'cli');
+    userToken = await issueTestAccessToken(prisma, userId, 'cli');
   });
 
   afterAll(async () => {
     if (userId) {
       await prisma.auditLog.deleteMany({ where: { userId } });
+      await prisma.cliDevice.deleteMany({ where: { userId } });
       await prisma.user.delete({ where: { id: userId } }).catch(() => {});
     }
     await prisma.$disconnect();
@@ -67,10 +68,12 @@ describe('POST /api/auth/verify-password (Step-up authentication)', () => {
     expect(res.status).toBe(401);
     expect(res.body.error).toContain('Incorrect account password');
 
-    const audit = await prisma.auditLog.findFirst({
-      where: { userId, action: 'PASSWORD_VERIFICATION_FAILED' },
+    await vi.waitFor(async () => {
+      const audit = await prisma.auditLog.findFirst({
+        where: { userId, action: 'PASSWORD_VERIFICATION_FAILED' },
+      });
+      expect(audit).not.toBeNull();
     });
-    expect(audit).not.toBeNull();
   });
 
   test('Approves correct password and creates audit log', async () => {
@@ -82,9 +85,11 @@ describe('POST /api/auth/verify-password (Step-up authentication)', () => {
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
 
-    const audit = await prisma.auditLog.findFirst({
-      where: { userId, action: 'PASSWORD_VERIFICATION_SUCCESS' },
+    await vi.waitFor(async () => {
+      const audit = await prisma.auditLog.findFirst({
+        where: { userId, action: 'PASSWORD_VERIFICATION_SUCCESS' },
+      });
+      expect(audit).not.toBeNull();
     });
-    expect(audit).not.toBeNull();
   });
 });

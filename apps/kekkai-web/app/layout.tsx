@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { cookies } from "next/headers";
@@ -6,6 +7,16 @@ import "./globals.css";
 
 const geistSans = GeistSans;
 const geistMono = GeistMono;
+const tomorrow = localFont({
+  src: [
+    { path: "./fonts/Tomorrow-Regular.ttf", weight: "400", style: "normal" },
+    { path: "./fonts/Tomorrow-Medium.ttf", weight: "500", style: "normal" },
+    { path: "./fonts/Tomorrow-SemiBold.ttf", weight: "600", style: "normal" },
+    { path: "./fonts/Tomorrow-Bold.ttf", weight: "700", style: "normal" },
+  ],
+  variable: "--font-tomorrow",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Cloak | Self-hosted secret vault",
@@ -21,7 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${isDark ? 'dark' : ''} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${isDark ? 'dark' : ''} ${geistSans.variable} ${geistMono.variable} ${tomorrow.variable} h-full antialiased`}
     >
       <head>
         <script

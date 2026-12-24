@@ -17,7 +17,7 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import prisma from '../db/prisma';
-import { generateAccessToken } from '../auth/tokens';
+import { issueTestAccessToken } from './auth-fixtures';
 import { encryptValue, decryptValue, generateDek } from '../crypto/envelope';
 import { wrapDek, unwrapDek } from '../crypto/kek';
 
@@ -74,8 +74,8 @@ describe('P0.4 — Token-type enforcement', () => {
     userA = await createTestUser('user-a');
     projectA = await createTestProject(userA.id);
     devEnv = projectA.environments.find((e: any) => e.name === 'development');
-    webToken = generateAccessToken(userA.id, 'web');
-    cliToken = generateAccessToken(userA.id, 'cli');
+    webToken = await issueTestAccessToken(prisma, userA.id, 'web');
+    cliToken = await issueTestAccessToken(prisma, userA.id, 'cli');
   });
 
   afterAll(async () => {
@@ -141,7 +141,7 @@ describe('P0.4 — IDOR protection', () => {
     [userA, userB] = await Promise.all([createTestUser('idor-a'), createTestUser('idor-b')]);
     projectA = await createTestProject(userA.id);
     devEnvA = projectA.environments.find((e: any) => e.name === 'development');
-    tokenB = generateAccessToken(userB.id, 'cli');
+    tokenB = await issueTestAccessToken(prisma, userB.id, 'cli');
   });
 
   afterAll(async () => {
@@ -187,8 +187,8 @@ describe('P0.4 — RBAC VIEWER cannot access values', () => {
     [owner, viewer] = await Promise.all([createTestUser('rbac-owner'), createTestUser('rbac-viewer')]);
     project = await createTestProject(owner.id);
     devEnv = project.environments.find((e: any) => e.name === 'development');
-    ownerToken = generateAccessToken(owner.id, 'cli');
-    viewerCliToken = generateAccessToken(viewer.id, 'cli');
+    ownerToken = await issueTestAccessToken(prisma, owner.id, 'cli');
+    viewerCliToken = await issueTestAccessToken(prisma, viewer.id, 'cli');
 
     // Add viewer as member
     await prisma.projectMember.create({

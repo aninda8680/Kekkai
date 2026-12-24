@@ -71,7 +71,7 @@ export function MembersClient({
   // Invite modal state
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'ADMIN' | 'DEVELOPER' | 'VIEWER'>('DEVELOPER');
+  const [inviteRole, setInviteRole] = useState<PendingInvite['role']>('DEVELOPER');
   const [selectedEnvIds, setSelectedEnvIds] = useState<string[]>([]);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
@@ -180,7 +180,7 @@ export function MembersClient({
     }
   };
 
-  const handleRoleChange = async (member: Member, newRole: string) => {
+  const handleRoleChange = async (member: Member, newRole: Member['role']) => {
     if (member.role === 'OWNER' && newRole !== 'OWNER' && ownerCount <= 1) {
       alert('Cannot change the role of the last remaining Owner.');
       return;
@@ -199,7 +199,7 @@ export function MembersClient({
       setGeneralError(res.error);
     } else {
       setMembers((prev) =>
-        prev.map((m) => (m.userId === member.userId ? { ...m, role: newRole as any } : m))
+        prev.map((m) => (m.userId === member.userId ? { ...m, role: newRole } : m))
       );
       router.refresh();
     }
@@ -328,7 +328,7 @@ export function MembersClient({
                 </label>
                 <select
                   value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as any)}
+                  onChange={(e) => setInviteRole(e.target.value as PendingInvite['role'])}
                   className="w-full bg-bg-primary border border-border-primary px-3.5 py-2.5 text-text-primary font-mono text-xs focus:outline-none focus:border-brand-primary pixel-corners"
                 >
                   <option value="VIEWER">VIEWER (Read-only metadata, no secret values)</option>
@@ -473,7 +473,7 @@ export function MembersClient({
                           <select
                             value={member.role}
                             disabled={actionLoading === `role-${member.userId}`}
-                            onChange={(e) => handleRoleChange(member, e.target.value)}
+                            onChange={(e) => handleRoleChange(member, e.target.value as Member['role'])}
                             className="bg-bg-primary border border-border-primary px-2 py-1 text-xs font-mono text-text-primary pixel-corners focus:outline-none focus:border-brand-primary"
                           >
                             <option value="VIEWER">VIEWER</option>

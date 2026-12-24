@@ -30,14 +30,12 @@ interface QuickSetupGuideProps {
   };
   environments: Environment[];
   invites?: InviteItem[];
-  defaultOpen?: boolean;
 }
 
 export function QuickSetupGuide({
   project,
   environments,
   invites = [],
-  defaultOpen = true,
 }: QuickSetupGuideProps) {
   const [cliBinary, setCliBinary] = useState<"cloak-env" | "kekkai" | "npx">("cloak-env");
   const [urlMode, setUrlMode] = useState<"command" | "url">("command");

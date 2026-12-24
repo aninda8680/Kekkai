@@ -14,7 +14,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'node:crypto';
 import prisma from '../db/prisma';
-import { generateAccessToken } from '../auth/tokens';
+import { issueTestAccessToken } from './auth-fixtures';
 import {
   generateDek,
   encryptValue,
@@ -245,7 +245,7 @@ describe('Milestone 1.2 — Cryptographic Correctness', { timeout: 30000 }, () =
       owner = await createTestUser('sync-owner');
       project = await createTestProject(owner.id, 'Sync Push Test Project');
       devEnv = project.environments.find((e: any) => e.name === 'development');
-      cliToken = generateAccessToken(owner.id, 'cli');
+      cliToken = await issueTestAccessToken(prisma, owner.id, 'cli');
     });
 
     test('First push adds new secret and creates version 1', async () => {
@@ -328,7 +328,7 @@ describe('Milestone 1.2 — Cryptographic Correctness', { timeout: 30000 }, () =
       project = await createTestProject(owner.id, 'Clone Re-encrypt Project');
       devEnv = project.environments.find((e: any) => e.name === 'development');
       stagingEnv = project.environments.find((e: any) => e.name === 'staging');
-      cliToken = generateAccessToken(owner.id, 'cli');
+      cliToken = await issueTestAccessToken(prisma, owner.id, 'cli');
 
       // Push initial secrets to dev environment
       await request(app)

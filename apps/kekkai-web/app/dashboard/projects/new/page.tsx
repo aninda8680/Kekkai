@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useId } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createProject } from "../../../actions";
@@ -29,7 +29,7 @@ export default function NewProjectPage() {
   // Collaborators
   const [collaborators, setCollaborators] = useState<CollaboratorDraft[]>([]);
   const [collabEmail, setCollabEmail] = useState("");
-  const [collabRole, setCollabRole] = useState<"ADMIN" | "DEVELOPER" | "VIEWER">("DEVELOPER");
+  const [collabRole, setCollabRole] = useState<CollaboratorDraft["role"]>("DEVELOPER");
   const [collabError, setCollabError] = useState<string | null>(null);
 
   // Form State
@@ -361,7 +361,7 @@ export default function NewProjectPage() {
                 />
                 <select
                   value={collabRole}
-                  onChange={(e) => setCollabRole(e.target.value as any)}
+                  onChange={(e) => setCollabRole(e.target.value as CollaboratorDraft["role"])}
                   className="bg-bg-primary border border-border-primary px-3 py-2 text-xs font-mono font-bold text-text-primary focus:outline-none focus:border-brand-primary pixel-corners cursor-pointer"
                 >
                   <option value="DEVELOPER">DEVELOPER (Pull/Push)</option>

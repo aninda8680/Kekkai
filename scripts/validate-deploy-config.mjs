@@ -60,6 +60,13 @@ if (redis) {
 }
 
 checkOrigin('API_URL');
+const smtp = parseUrl('SMTP_URL', ['smtp:', 'smtps:']);
+if (smtp && (!smtp.username || !smtp.password || (smtp.pathname && smtp.pathname !== '/') || smtp.search || smtp.hash)) {
+  failures.push('SMTP_URL requires credentials and no path, query or fragment');
+}
+if (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(requireValue('EMAIL_FROM'))) {
+  failures.push('EMAIL_FROM must be a sender email address');
+}
 const frontendOrigin = checkOrigin('FRONTEND_URL');
 const allowed = requireValue('ALLOWED_ORIGINS').split(',').map((item) => item.trim()).filter(Boolean);
 if (!allowed.length || allowed.some((item) => {

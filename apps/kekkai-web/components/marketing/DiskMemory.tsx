@@ -1,7 +1,8 @@
 "use client";
 
-import { motion, useScroll, useTransform, useSpring, MotionValue } from "framer-motion";
-import { useRef, useEffect, useState, useMemo } from "react";
+import { motion, useScroll, useTransform, useSpring } from "framer-motion";
+import { useRef, useMemo } from "react";
+import { useReducedMotion } from "./useReducedMotion";
 import {
   HardDrive,
   Cpu,
@@ -11,12 +12,7 @@ import {
   ArrowRight,
   Terminal as TerminalIcon,
   Zap,
-  Lock,
-  Radio,
   FileCode,
-  Shield,
-  Activity,
-  Layers,
 } from "lucide-react";
 
 interface SecretItem {
@@ -53,17 +49,7 @@ const SECRETS: SecretItem[] = [
 
 export function DiskMemory() {
   const containerRef = useRef<HTMLElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-      setReducedMotion(mq.matches);
-      const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-      mq.addEventListener("change", handler);
-      return () => mq.removeEventListener("change", handler);
-    }
-  }, []);
+  const reducedMotion = useReducedMotion();
 
   // 240vh total scroll runway for smooth, high-precision cinematic narrative
   const { scrollYProgress } = useScroll({
@@ -88,7 +74,6 @@ export function DiskMemory() {
   const k0PacketScale = useTransform(k0Packet, [0, 0.5, 1], [0.8, 1.25, 0.8]);
   const k0RamScale = useTransform(progress, [0.14, 0.28], [0, 1]);
   const k0RamOpacity = useTransform(progress, [0.12, 0.24], [0.12, 1]);
-  const k0RamActive = useTransform(progress, [0.22, 0.28], [0, 1]);
 
   // ── Key 1: STRIPE_SECRET_KEY (0.26 -> 0.46) ───────────────────────────────
   const k1DiskDim = useTransform(progress, [0.26, 0.40], [1, 0.18]);
@@ -100,7 +85,6 @@ export function DiskMemory() {
   const k1PacketScale = useTransform(k1Packet, [0, 0.5, 1], [0.8, 1.25, 0.8]);
   const k1RamScale = useTransform(progress, [0.32, 0.46], [0, 1]);
   const k1RamOpacity = useTransform(progress, [0.30, 0.42], [0.12, 1]);
-  const k1RamActive = useTransform(progress, [0.40, 0.46], [0, 1]);
 
   // ── Key 2: JWT_SECRET (0.44 -> 0.64) ──────────────────────────────────────
   const k2DiskDim = useTransform(progress, [0.44, 0.58], [1, 0.18]);
@@ -112,7 +96,6 @@ export function DiskMemory() {
   const k2PacketScale = useTransform(k2Packet, [0, 0.5, 1], [0.8, 1.25, 0.8]);
   const k2RamScale = useTransform(progress, [0.50, 0.64], [0, 1]);
   const k2RamOpacity = useTransform(progress, [0.48, 0.60], [0.12, 1]);
-  const k2RamActive = useTransform(progress, [0.58, 0.64], [0, 1]);
 
   const diskDims = useMemo(() => [k0DiskDim, k1DiskDim, k2DiskDim], [k0DiskDim, k1DiskDim, k2DiskDim]);
   const strikes = useMemo(() => [k0Strike, k1Strike, k2Strike], [k0Strike, k1Strike, k2Strike]);
@@ -122,7 +105,6 @@ export function DiskMemory() {
   const packetScales = useMemo(() => [k0PacketScale, k1PacketScale, k2PacketScale], [k0PacketScale, k1PacketScale, k2PacketScale]);
   const ramScales = useMemo(() => [k0RamScale, k1RamScale, k2RamScale], [k0RamScale, k1RamScale, k2RamScale]);
   const ramOpacities = useMemo(() => [k0RamOpacity, k1RamOpacity, k2RamOpacity], [k0RamOpacity, k1RamOpacity, k2RamOpacity]);
-  const ramActives = useMemo(() => [k0RamActive, k1RamActive, k2RamActive], [k0RamActive, k1RamActive, k2RamActive]);
 
   // ── Global System Resolution & Verification (0.60 -> 0.82) ─────────────────
   const diskExposedOpacity = useTransform(progress, [0.56, 0.68], [1, 0]);

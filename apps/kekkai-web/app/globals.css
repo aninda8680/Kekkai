@@ -11,8 +11,19 @@
   /* Use clip-path so the hidden bottom doesn't collapse line-height */
   clip-path: inset(0 0 -20% 0);
   animation: rise 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease, opacity 0.25s ease, text-shadow 0.25s ease;
+  cursor: default;
 }
 .hero-title span:nth-child(2) { animation-delay: 0.1s; }
+.hero-title:hover span {
+  opacity: 0.45;
+}
+.hero-title span:hover {
+  opacity: 1;
+  color: #7CFFB2;
+  transform: translateX(10px);
+  text-shadow: 0 0 28px rgba(124, 255, 178, 0.25);
+}
 @keyframes rise {
   from { opacity: 0; transform: translateY(105%); }
   to   { opacity: 1; transform: translateY(0); }
@@ -78,3 +89,4 @@
 .shadow-brutal { box-shadow: none; }
 .pixel-corners { border-radius: 6px; }
 .font-display { font-family: var(--font-geist-sans), sans-serif; }
+.font-tomorrow { font-family: var(--font-tomorrow), var(--font-geist-sans), sans-serif; }

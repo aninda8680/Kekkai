@@ -19,6 +19,8 @@ const base = {
   AUDIT_HMAC_KEY_VERSION: 'v1',
   ALLOWED_ORIGINS: 'https://app.staging.invalid',
   FRONTEND_URL: 'https://app.staging.invalid', API_URL: 'https://api.staging.invalid',
+  SMTP_URL: 'smtps://synthetic-mail-user:synthetic-mail-password@smtp.staging.invalid:465',
+  EMAIL_FROM: 'verify@staging.invalid',
 };
 
 function check(overrides = {}) {
@@ -30,7 +32,7 @@ function check(overrides = {}) {
 test('accepts synthetic staging configuration without echoing secret values', () => {
   const result = check();
   assert.equal(result.status, 0);
-  assert.doesNotMatch(result.stdout + result.stderr, /synthetic-jwt-secret|synthetic-audit-key/);
+  assert.doesNotMatch(result.stdout + result.stderr, /synthetic-jwt-secret|synthetic-audit-key|synthetic-mail-password/);
 });
 
 test('rejects unsafe database TLS and wrong expected host', () => {

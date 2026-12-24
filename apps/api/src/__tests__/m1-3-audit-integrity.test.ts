@@ -12,7 +12,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'node:crypto';
 import prisma from '../db/prisma';
-import { generateAccessToken } from '../auth/tokens';
+import { issueTestAccessToken } from './auth-fixtures';
 import {
   GENESIS_HASH,
   computeAuditRowHash,
@@ -221,7 +221,7 @@ describe('Milestone 1.3 — Audit Integrity & Fail-Closed Auditing', { timeout: 
       owner = await createTestUser('pull-audit-owner');
       project = await createTestProject(owner.id, 'Pull Audit Project');
       devEnv = project.environments.find((e: any) => e.name === 'development');
-      cliToken = generateAccessToken(owner.id, 'cli');
+      cliToken = await issueTestAccessToken(prisma, owner.id, 'cli');
 
       // Push a secret to environment
       await request(app)

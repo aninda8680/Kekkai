@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useSyncExternalStore } from 'react';
 
 export function getAppTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'dark';
@@ -35,38 +35,23 @@ interface ThemeToggleProps {
   compact?: boolean;
 }
 
-export function ThemeToggle({ className = '', compact = false }: ThemeToggleProps) {
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    setTheme(getAppTheme());
-
-    const handleSync = (e?: Event) => {
-      const customDetail = (e as CustomEvent)?.detail;
-      if (customDetail === 'dark' || customDetail === 'light') {
-        setTheme(customDetail);
-      } else {
-        setTheme(getAppTheme());
-      }
-    };
-
-    window.addEventListener('cloak-theme-change', handleSync);
-    window.addEventListener('storage', handleSync);
-    return () => {
-      window.removeEventListener('cloak-theme-change', handleSync);
-      window.removeEventListener('storage', handleSync);
-    };
-  }, []);
-
-  const toggleTheme = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-    setAppTheme(nextTheme);
+function subscribeToTheme(onChange: () => void) {
+  window.addEventListener('cloak-theme-change', onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener('cloak-theme-change', onChange);
+    window.removeEventListener('storage', onChange);
   };
+}
 
-  if (!mounted) {
+export function useAppTheme() {
+  return useSyncExternalStore(subscribeToTheme, getAppTheme, () => null);
+}
+
+export function ThemeToggle({ className = '', compact = false }: ThemeToggleProps) {
+  const theme = useAppTheme();
+
+  if (theme === null) {
     return (
       <button
         type="button"
@@ -83,7 +68,7 @@ export function ThemeToggle({ className = '', compact = false }: ThemeToggleProp
   return (
     <button
       type="button"
-      onClick={toggleTheme}
+      onClick={() => setAppTheme(isDark ? 'light' : 'dark')}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       className={`h-8 px-2.5 rounded-md bg-[var(--d-elevated)] hover:bg-[var(--d-surface)] text-[var(--d-muted)] hover:text-[var(--d-text)] border border-[var(--d-border)] hover:border-[var(--d-border-strong)] transition-colors font-mono text-[11px] flex items-center gap-1.5 cursor-pointer select-none ${className}`}

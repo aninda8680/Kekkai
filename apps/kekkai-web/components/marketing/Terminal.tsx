@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
+import { useReducedMotion } from "./useReducedMotion";
 
 const LINES = [
   "$ cloak-env auth login",
@@ -17,9 +18,8 @@ const FULL_TEXT = LINES.join("\n");
 
 export function Terminal() {
   const [count, setCount] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
+  const reducedMotion = useReducedMotion();
   const isHoveredRef = useRef(false);
-  isHoveredRef.current = isHovered;
 
   const restartRef = useRef<() => void>(() => {});
 
@@ -27,23 +27,18 @@ export function Terminal() {
     restartRef.current();
   }, []);
 
-  const countRef = useRef(0);
-  countRef.current = count;
-
   useEffect(() => {
-    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setCount(FULL_TEXT.length);
-      return;
-    }
+    if (reducedMotion) return;
 
     let timer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
+    let current = 0;
 
     function startTyping() {
       if (cancelled) return;
       setCount(0);
 
-      let current = 0;
+      current = 0;
       const tick = () => {
         if (cancelled) return;
         current++;
@@ -74,12 +69,12 @@ export function Terminal() {
       startTyping();
     };
 
-    startTyping();
+    timer = setTimeout(startTyping, 0);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible" && !cancelled) {
         // If tab was backgrounded and woke up with 0 characters, ensure typing continues
-        if (countRef.current === 0) {
+        if (current === 0) {
           restartRef.current();
         }
       }
@@ -89,16 +84,18 @@ export function Terminal() {
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      restartRef.current = () => {};
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, []);
+  }, [reducedMotion]);
 
-  const active = FULL_TEXT.slice(0, count).split("\n");
+  const visibleCount = reducedMotion ? FULL_TEXT.length : count;
+  const active = FULL_TEXT.slice(0, visibleCount).split("\n");
 
   return (
     <div
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onMouseEnter={() => { isHoveredRef.current = true; }}
+      onMouseLeave={() => { isHoveredRef.current = false; }}
       className="overflow-hidden rounded-[6px] border border-white/[.1] bg-[#0d0d0e] shadow-[0_0_0_1px_rgba(255,255,255,.04),0_24px_64px_rgba(0,0,0,.55)]"
     >
       {/* Title bar */}
