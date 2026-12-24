@@ -14,7 +14,7 @@ import {
   verifyPasswordHandler,
 } from '../controllers/auth.controller';
 import { requireAuth } from '../middleware/auth';
-import { authLimiter, deviceApproveLimiter, generalLimiter } from '../middleware/rateLimiter';
+import { authLimiter, deviceApproveLimiter, generalLimiter, verifyPasswordLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
@@ -22,10 +22,10 @@ router.post('/register', authLimiter, register);
 router.post('/login', authLimiter, login);
 router.post('/refresh', authLimiter, refresh);
 router.post('/logout', authLimiter, logout);
-router.get('/me', authLimiter, requireAuth, getMe);
-router.patch('/profile', authLimiter, requireAuth, updateProfile);
+router.get('/me', requireAuth, generalLimiter, getMe);
+router.patch('/profile', requireAuth, generalLimiter, updateProfile);
 router.post('/change-password', authLimiter, requireAuth, changePassword);
-router.post('/verify-password', authLimiter, requireAuth, verifyPasswordHandler);
+router.post('/verify-password', requireAuth, verifyPasswordLimiter, verifyPasswordHandler);
 router.get('/verify-email', authLimiter, verifyEmail);
 
 // Device-code flow

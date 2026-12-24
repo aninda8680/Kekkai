@@ -177,6 +177,14 @@ export const deviceApproveLimiter = rateLimit({
   keyGenerator: (req) => `device-approve:${keyGenerator(req as any)}`,
 });
 
+/** Step-up password verification — per-user, independent of IP authLimiter. */
+export const verifyPasswordLimiter = rateLimit({
+  ...sharedOpts,
+  max: 15,
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (req) => `verify-pwd:${keyGenerator(req as any)}`,
+});
+
 /** Invite preview & accept/decline endpoints — rate-limited by IP. */
 export const inviteLimiter = rateLimit({
   ...sharedOpts,
