@@ -1,0 +1,40 @@
+{
+  "name": "@cloak-env/sdk",
+  "version": "1.0.0",
+  "description": "CLOAK-ENV runtime secret loader for Node.js",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "edge-light": "./dist/unsupported.js",
+      "browser": "./dist/unsupported.js",
+      "node": "./dist/index.js",
+      "default": "./dist/unsupported.js"
+    },
+    "./next": {
+      "types": "./dist/next.d.ts",
+      "edge-light": "./dist/unsupported.js",
+      "browser": "./dist/unsupported.js",
+      "node": "./dist/next.js",
+      "default": "./dist/unsupported.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test __tests__/sdk.test.mjs",
+    "clean": "node -e \"const fs=require('node:fs'); fs.rmSync('dist',{recursive:true,force:true}); fs.rmSync('tsconfig.tsbuildinfo',{force:true});\"",
+    "prepublishOnly": "npm run clean && npm run build"
+  },
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "@types/node": "^20.12.7",
+    "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

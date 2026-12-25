@@ -97,6 +97,14 @@ export function QuickSetupGuide({
     npx cloak-env pull --env production
     npm run build`;
 
+  const nextSdkSnippet = `// instrumentation.ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.CLOAK_ENV_TOKEN) {
+    const { loadCloakEnv } = await import("@cloak-env/sdk");
+    await loadCloakEnv();
+  }
+}`;
+
   const handleCopyFullBlock = async (text: string, blockId: string) => {
     const ok = await copyToClipboard(text);
     if (ok) {
@@ -463,6 +471,23 @@ export function QuickSetupGuide({
           <pre className="bg-bg-primary border border-border-primary p-4 pixel-corners font-mono text-xs text-text-primary overflow-x-auto select-all leading-relaxed">
             {cicdSnippet}
           </pre>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-text-primary">
+                Vercel / Next.js runtime secrets
+              </h3>
+              <CopyCliButton command={nextSdkSnippet} label="Copy" variant="compact" />
+            </div>
+            <p className="text-xs text-text-secondary leading-relaxed">
+              Run <code className="font-mono text-text-primary">npm install @cloak-env/sdk</code>,
+              add your service token as <code className="font-mono text-text-primary">CLOAK_ENV_TOKEN</code> in
+              Vercel, and add this file at the project root or in <code className="font-mono text-text-primary">src/</code>.
+            </p>
+            <pre className="bg-bg-primary border border-border-primary p-4 pixel-corners font-mono text-xs text-text-primary overflow-x-auto select-all leading-relaxed">
+              {nextSdkSnippet}
+            </pre>
+          </div>
 
           <div className="flex items-center justify-between bg-bg-secondary/40 border border-border-primary p-3 pixel-corners text-xs">
             <span className="text-text-secondary font-sans">
