@@ -1,8 +1,17 @@
 {
   "name": "cloak-env",
   "type": "module",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "CLOAK-ENV CLI — Secure developer secret vault",
+  "homepage": "https://cloak-env.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aninda8680/Kekkai.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/aninda8680/Kekkai/issues"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
