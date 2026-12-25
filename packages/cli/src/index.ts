@@ -1491,6 +1491,34 @@ program
 
 // ─── RUN ──────────────────────────────────────────────────────────────────
 
+function resolveRunCommand(cmd: string, env: NodeJS.ProcessEnv): { command: string; useShell: boolean } {
+  if (process.platform !== 'win32') {
+    return { command: cmd, useShell: false };
+  }
+  const hasSep = cmd.includes('\\') || cmd.includes('/');
+  const hasExt = path.extname(cmd) !== '';
+  const pathExts = (env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  const candidates = hasExt ? [cmd] : pathExts.map((ext) => `${cmd}${ext}`);
+  const searchDirs = hasSep
+    ? ['']
+    : [process.cwd(), ...(env.PATH || env.Path || '').split(';').filter(Boolean)];
+
+  for (const dir of searchDirs) {
+    for (const candidate of candidates) {
+      const fullPath = dir ? path.join(dir, candidate) : candidate;
+      try {
+        if (fs.statSync(fullPath).isFile()) {
+          const isBatch = /\.(cmd|bat)$/i.test(fullPath);
+          return { command: isBatch && !hasSep ? cmd : fullPath, useShell: isBatch };
+        }
+      } catch {
+        // Continue searching PATH
+      }
+    }
+  }
+  return { command: cmd, useShell: false };
+}
+
 program
   .command('run')
   .description('Run a command with secrets injected (never written to disk)')
@@ -1528,13 +1556,21 @@ program
     const { secrets } = await res.json();
 
     const [cmd, ...args] = commandArgs;
-    const child = spawn(cmd, args, {
+    const childEnv = { ...process.env, ...secrets };  // inject only into child env — never disk
+    const { command, useShell } = resolveRunCommand(cmd, childEnv);
+    const child = spawn(command, args, {
       stdio: 'inherit',
-      env: { ...process.env, ...secrets },  // inject only into child env — never disk
+      env: childEnv,
+      shell: useShell,
     });
 
-    child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
-    child.on('error', (err) => { console.error(chalk.red(`✗ Command failed: ${err.message}`)); process.exit(1); });
+    child.on('exit', (code, signal) => {
+      process.exitCode = code ?? (signal ? 1 : 0);
+    });
+    child.on('error', (err) => {
+      console.error(chalk.red(`✗ Command failed: ${err.message}`));
+      process.exitCode = 1;
+    });
   });
 
 // ─── STATUS ───────────────────────────────────────────────────────────────
