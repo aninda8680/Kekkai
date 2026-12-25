@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "build": "npm run build -w cloak-env-shared && npm run build --workspaces --if-present",
+    "start": "npm run start -w @cloak-env/api",
     "publish:cli": "npm publish -w cloak-env",
     "dev": "concurrently \"npm run dev -w @cloak-env/api\" \"npm run dev -w cloak-env-web\"",
     "dev:all": "node scripts/check-local-db.mjs && docker-compose up -d --wait && npx prisma generate && npx prisma migrate deploy --schema=prisma/schema.prisma && npm run dev",
