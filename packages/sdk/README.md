@@ -2,6 +2,8 @@
 
 Use `@cloak-env/sdk` on Node.js 18+ to load secrets from a CLOAK-ENV environment into your server process.
 
+- **Web Dashboard:** [https://cloak-env.vercel.app](https://cloak-env.vercel.app)
+
 ```sh
 npm install @cloak-env/sdk
 ```

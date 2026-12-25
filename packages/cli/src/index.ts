@@ -40,6 +40,7 @@ const LOCAL_CONFIG_FILE = '.cloak-env/config.json';
  *  6. Default production host
  */
 const DEFAULT_HOST = 'https://cloak-env.onrender.com';
+const DEFAULT_WEB_URL = 'https://cloak-env.vercel.app';
 const LOCAL_HOST = 'http://localhost:4000';
 let runtimeHostOverride: string | undefined;
 let warnedGhostEnvHost = false;
@@ -74,12 +75,13 @@ function getApiUrl(): string {
 
 /** The web app frontend URL for dashboards, settings, and browser flows. */
 function getWebUrl(): string {
-  if (process.env.CLOAK_ENV_WEB_URL) return process.env.CLOAK_ENV_WEB_URL.trim();
+  if (process.env.CLOAK_ENV_WEB_URL) return process.env.CLOAK_ENV_WEB_URL.trim().replace(/\/+$/, '');
   const config = loadGlobalConfig();
-  if (config.webUrl) return config.webUrl.trim();
-  const host = getHost();
+  if (config.webUrl) return config.webUrl.trim().replace(/\/+$/, '');
+  const host = getHost().replace(/\/+$/, '');
   if (host.includes('localhost:4000')) return host.replace('4000', '3000');
   if (host.includes('127.0.0.1:4000')) return host.replace('4000', '3000');
+  if (host === DEFAULT_HOST) return DEFAULT_WEB_URL;
   if (host.includes('://api.')) return host.replace('://api.', '://app.');
   return host.replace(/\/api\/?$/, '');
 }
@@ -620,7 +622,8 @@ const cliPackageVersion = (() => {
 program
   .name('cloak-env')
   .description(chalk.bold('CLOAK-ENV') + ' — Secure developer secret vault')
-  .version(cliPackageVersion);
+  .version(cliPackageVersion)
+  .addHelpText('after', `\nDashboard: ${DEFAULT_WEB_URL}\n`);
 
 // ─── AUTH COMMAND GROUP ────────────────────────────────────────────────────
 
@@ -680,7 +683,7 @@ async function runAuthLogin(opts: {
   const serverInterval = initData.interval || 5;
   // The server knows the correct frontend URL — always use it for the browser
   const browserUrl     = initData.verification_uri || initData.verificationUrl
-    || `${apiUrl.replace(/\/api$/, '')}/login/device`;
+    || `${getWebUrl()}/login/device`;
 
   // ── Step 2: Display GitHub-style prompt ──
   console.log('');
@@ -757,6 +760,7 @@ async function runAuthLogin(opts: {
       let userEmail = '';
       let username = '';
       let userId = '';
+      let frontendUrl = '';
       try {
         const meRes = await fetch(`${apiUrl}/api/auth/me`, {
           headers: { Authorization: `Bearer ${accessToken}` },
@@ -766,13 +770,21 @@ async function runAuthLogin(opts: {
           userEmail = me.email || '';
           username  = me.username || '';
           userId    = me.id    || '';
+          if (typeof me.frontendUrl === 'string') {
+            frontendUrl = me.frontendUrl.trim().replace(/\/+$/, '');
+          }
         }
       } catch { /* non-fatal */ }
 
       // ── Step 5: Save credentials ──
       const config = loadGlobalConfig();
       const resolvedHost = sessionHost || apiUrl || DEFAULT_HOST;
-      if (config.host && config.host !== resolvedHost) {
+      const normalizedResolvedHost = resolvedHost.replace(/\/+$/, '');
+      if (frontendUrl) {
+        config.webUrl = frontendUrl;
+      } else if (normalizedResolvedHost === DEFAULT_HOST) {
+        config.webUrl = DEFAULT_WEB_URL;
+      } else if (config.host && config.host !== resolvedHost) {
         delete config.webUrl;
       }
       config.host         = resolvedHost;
@@ -2728,7 +2740,9 @@ program
 
     // 4. Host in use & reachability
     const host = getHost();
+    const webUrl = getWebUrl();
     console.log(chalk.bold('Host in use:  ') + chalk.cyan(host));
+    console.log(chalk.bold('Dashboard:    ') + chalk.cyan(webUrl));
     try {
       const res = await fetch(`${host}/health`);
       if (res.ok) console.log(chalk.green(`✓ API reachable (${host})`));

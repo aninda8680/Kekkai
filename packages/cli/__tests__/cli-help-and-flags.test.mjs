@@ -114,6 +114,7 @@ test('10. audit help lists filtering flags', () => {
 test('11. update command is listed in help', () => {
   const mainHelp = runCli('--help').stdout;
   assert.ok(mainHelp.includes('update'), 'main help should list update');
+  assert.ok(mainHelp.includes('https://cloak-env.vercel.app'), 'main help should include frontend dashboard URL');
   const updateHelp = runCli('update --help').stdout;
   assert.ok(updateHelp.includes('Update cloak-env CLI'), 'update --help should describe update');
 });

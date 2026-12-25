@@ -11,17 +11,27 @@ title = "CLOAK-ENV Secret Scanning"
   description = "Global allowlist"
   paths = [
     # Test fixtures are expected to have fake-looking values
-    '''test.*\.ts$''',
-    '''spec.*\.ts$''',
+    '''test.*\.(ts|tsx|js|mjs)$''',
+    '''spec.*\.(ts|tsx|js|mjs)$''',
+    '''__tests__/''',
     # Compiled output is auto-generated
     '''dist/''',
     '''.next/''',
   ]
   regexes = [
-    # Placeholder comments (not real values)
+    # Placeholder / fallback expressions (not real values)
     '''fallback-.*-do-not-use-in-prod''',
+    '''JWT_SECRET\s*=\s*process\.env\.JWT_SECRET''',
     # Documentation examples
     '''example[_-]key''',
+    '''sk_test_1234567890abcdef''',
+    '''your-super-secret-jwt-signing-key-min-32-chars''',
+    '''local_development_jwt_secret''',
+    '''super-secret-value''',
+    '''postgresql://(?:postgres:password|kekkai:kekkai_dev_password|cloak-env:cloak-env_dev_password)@''',
+    # CI local test services & synthetic test URLs
+    '''postgresql://(?:ghost-env(?:_test)?:ghost-env(?:_test)?_pw|kekkai(?:_test)?:kekkai(?:_test)?_pw)@''',
+    '''postgresql://synthetic:synthetic@''',
     # Prisma migration checksums
     '''[0-9a-f]{32}''',
   ]

@@ -2,6 +2,15 @@
   "name": "@cloak-env/sdk",
   "version": "1.0.0",
   "description": "CLOAK-ENV runtime secret loader for Node.js",
+  "homepage": "https://cloak-env.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aninda8680/Kekkai.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/aninda8680/Kekkai/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
