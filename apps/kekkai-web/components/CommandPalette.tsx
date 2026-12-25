@@ -1,13 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Command } from 'cmdk';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function CommandPalette({ projects }: { projects: any[] }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname() || '';
+  const projectMatch = pathname.match(/^\/dashboard\/projects\/([^/]+)/);
+  const currentProjectId = projectMatch && projectMatch[1] !== 'new' ? projectMatch[1] : null;
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -68,6 +71,35 @@ export function CommandPalette({ projects }: { projects: any[] }) {
                 Profile &amp; Settings
               </Command.Item>
             </Command.Group>
+
+            {currentProjectId && (
+              <Command.Group heading="Current Vault" className="px-2 py-1 text-[10px] font-mono uppercase text-[var(--d-muted)] mb-1">
+                <Command.Item
+                  onSelect={() => { router.push(`/dashboard/projects/${currentProjectId}/settings/integrations`); setOpen(false); }}
+                  className="px-3 py-2 text-xs font-mono text-[var(--d-text)] hover:bg-[var(--d-accent-soft)] hover:text-[var(--d-accent)] cursor-pointer flex items-center mb-0.5 rounded-md transition-colors"
+                >
+                  Cloud Integrations (Vercel / Render)
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => { router.push(`/dashboard/projects/${currentProjectId}/environments`); setOpen(false); }}
+                  className="px-3 py-2 text-xs font-mono text-[var(--d-text)] hover:bg-[var(--d-accent-soft)] hover:text-[var(--d-accent)] cursor-pointer flex items-center mb-0.5 rounded-md transition-colors"
+                >
+                  Vault Environments
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => { router.push(`/dashboard/projects/${currentProjectId}/settings/tokens`); setOpen(false); }}
+                  className="px-3 py-2 text-xs font-mono text-[var(--d-text)] hover:bg-[var(--d-accent-soft)] hover:text-[var(--d-accent)] cursor-pointer flex items-center mb-0.5 rounded-md transition-colors"
+                >
+                  Service Tokens
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => { router.push(`/dashboard/projects/${currentProjectId}/audit`); setOpen(false); }}
+                  className="px-3 py-2 text-xs font-mono text-[var(--d-text)] hover:bg-[var(--d-accent-soft)] hover:text-[var(--d-accent)] cursor-pointer flex items-center mb-0.5 rounded-md transition-colors"
+                >
+                  Vault Audit Trail
+                </Command.Item>
+              </Command.Group>
+            )}
 
             {projects && projects.length > 0 && (
               <Command.Group heading="Projects" className="px-2 py-1 text-[10px] font-mono uppercase text-[var(--d-muted)] mb-1">

@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { getProject, getEnvironments, getProjectMembers } from "@/app/actions";
+import { getProject, getEnvironments, getProjectMembers, getIntegrations } from "@/app/actions";
 import { ProjectNav } from "@/components/ProjectNav";
 
 export default async function ProjectLayout({
@@ -11,10 +11,11 @@ export default async function ProjectLayout({
   params: Promise<{ projectId: string }>;
 }) {
   const { projectId } = await params;
-  const [project, environments, members] = await Promise.all([
+  const [project, environments, members, integrations] = await Promise.all([
     getProject(projectId),
     getEnvironments(projectId).catch(() => []),
     getProjectMembers(projectId).catch(() => []),
+    getIntegrations(projectId).catch(() => null),
   ]);
 
   if (!project) {
@@ -45,6 +46,7 @@ export default async function ProjectLayout({
         counts={{
           environments: Array.isArray(environments) ? environments.length : 0,
           members: Array.isArray(members) ? members.length : 0,
+          integrations: Array.isArray(integrations) ? integrations.length : undefined,
         }}
       />
       <div>{children}</div>

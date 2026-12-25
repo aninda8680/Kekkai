@@ -1,8 +1,15 @@
 import React from "react";
 import Link from "next/link";
-import { getProject, getEnvironments, getProjectInvites } from "../../../actions";
+import {
+  getProject,
+  getEnvironments,
+  getProjectInvites,
+  getIntegrations,
+  type IntegrationMetadata,
+} from "../../../actions";
 import { CopyCliButton } from "@/components/CopyCliButton";
 import { QuickSetupGuide } from "@/components/QuickSetupGuide";
+import { ProviderMark } from "@/components/ProviderMark";
 
 export default async function ProjectOverviewPage({
   params,
@@ -10,9 +17,12 @@ export default async function ProjectOverviewPage({
   params: Promise<{ projectId: string }>;
 }) {
   const resolvedParams = await params;
-  const project = await getProject(resolvedParams.projectId);
-  const environments = await getEnvironments(resolvedParams.projectId);
-  const invites = await getProjectInvites(resolvedParams.projectId).catch(() => []);
+  const [project, environments, invites, integrations] = await Promise.all([
+    getProject(resolvedParams.projectId),
+    getEnvironments(resolvedParams.projectId),
+    getProjectInvites(resolvedParams.projectId).catch(() => []),
+    getIntegrations(resolvedParams.projectId).catch(() => null),
+  ]);
   
   if (!project) {
     return (
@@ -51,7 +61,11 @@ export default async function ProjectOverviewPage({
         />
       ) : (
         <div className="space-y-6">
-          <ProjectDashboard project={project} environments={environments} />
+          <ProjectDashboard
+            project={project}
+            environments={environments}
+            integrations={integrations}
+          />
           
           {/* Quick Setup Reference collapsible/viewable anytime */}
           <details className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] overflow-hidden group">
@@ -83,8 +97,26 @@ export default async function ProjectOverviewPage({
   );
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function ProjectDashboard({ project, environments }: { project: any; environments: any[] }) {
+function ProjectDashboard({
+  project,
+  environments,
+  integrations,
+}: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  project: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  environments: any[];
+  integrations: IntegrationMetadata[] | null;
+}) {
+  const integrationsByEnv = new Map<string, IntegrationMetadata[]>();
+  if (Array.isArray(integrations)) {
+    for (const integration of integrations) {
+      const list = integrationsByEnv.get(integration.environmentId) ?? [];
+      list.push(integration);
+      integrationsByEnv.set(integration.environmentId, list);
+    }
+  }
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="col-span-1 lg:col-span-2 space-y-3">
@@ -102,30 +134,57 @@ function ProjectDashboard({ project, environments }: { project: any; environment
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          {environments?.map((env: any) => (
-            <Link 
-              key={env.id}
-              href={`/dashboard/projects/${project.id}/environments/${env.id}/secrets`}
-              className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-4 hover:border-[var(--d-border-strong)] transition-colors group block"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className={`w-1.5 h-1.5 rounded-full ${env.protected ? 'bg-[var(--d-accent)]' : 'bg-[var(--d-muted)]'}`} />
-                  <h3 className="font-mono font-medium capitalize text-[var(--d-text)] text-sm group-hover:text-[var(--d-accent)] transition-colors">
-                    {env.name}
-                  </h3>
+          {environments?.map((env: any) => {
+            const envBridges = integrationsByEnv.get(env.id) ?? [];
+            return (
+              <Link
+                key={env.id}
+                href={`/dashboard/projects/${project.id}/environments/${env.id}/secrets`}
+                className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-4 hover:border-[var(--d-border-strong)] transition-colors group flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-1.5 h-1.5 rounded-full ${env.protected ? 'bg-[var(--d-accent)]' : 'bg-[var(--d-muted)]'}`} />
+                      <h3 className="font-mono font-medium capitalize text-[var(--d-text)] text-sm group-hover:text-[var(--d-accent)] transition-colors">
+                        {env.name}
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-mono text-[var(--d-muted)] tabular-nums">
+                      {env.secretCount || 0} secrets
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--d-muted)] font-mono truncate">{env.id}</p>
+                  {envBridges.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {envBridges.map((bridge) => (
+                        <span
+                          key={bridge.id}
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                            bridge.lastSyncStatus === 'ERROR'
+                              ? 'border-red-500/30 bg-red-500/10 text-red-400'
+                              : bridge.lastSyncStatus === 'SYNCED'
+                              ? 'border-[var(--d-accent-border)] bg-[var(--d-accent-soft)] text-[var(--d-accent)]'
+                              : 'border-[var(--d-border)] bg-[var(--d-elevated)] text-[var(--d-muted)]'
+                          }`}
+                        >
+                          <ProviderMark provider={bridge.provider} className="w-2.5 h-2.5" />
+                          <span>{bridge.provider === 'vercel' ? 'Vercel' : 'Render'}</span>
+                          {bridge.autoSync && bridge.lastSyncStatus !== 'ERROR' && (
+                            <span className="opacity-75">&middot; auto</span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <span className="text-[11px] font-mono text-[var(--d-muted)] tabular-nums">
-                  {env.secretCount || 0} secrets
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--d-muted)] font-mono truncate">{env.id}</p>
-              <div className="mt-3 pt-2.5 border-t border-[var(--d-border)] flex items-center justify-between text-[11px] font-mono text-[var(--d-muted)] group-hover:text-[var(--d-text)]">
-                <span>View secrets</span>
-                <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
-              </div>
-            </Link>
-          ))}
+                <div className="mt-3 pt-2.5 border-t border-[var(--d-border)] flex items-center justify-between text-[11px] font-mono text-[var(--d-muted)] group-hover:text-[var(--d-text)]">
+                  <span>View secrets</span>
+                  <span className="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </div>
 
@@ -184,6 +243,56 @@ function ProjectDashboard({ project, environments }: { project: any; environment
             </div>
           </div>
         </div>
+
+        {Array.isArray(integrations) && (
+          <div className="rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-[var(--d-text)]">Cloud Bridges</h3>
+              <Link
+                href={`/dashboard/projects/${project.id}/settings/integrations`}
+                className="font-mono text-[11px] text-[var(--d-accent)] hover:underline"
+              >
+                {integrations.length > 0 ? 'Manage →' : 'Connect →'}
+              </Link>
+            </div>
+            {integrations.length === 0 ? (
+              <p className="text-[11px] text-[var(--d-muted)] leading-relaxed">
+                Auto-sync encrypted environments to Vercel or Render on every CLI push.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {integrations.slice(0, 3).map((bridge) => (
+                  <Link
+                    key={bridge.id}
+                    href={`/dashboard/projects/${project.id}/settings/integrations`}
+                    className="flex items-center justify-between gap-2 rounded-md border border-[var(--d-border)] bg-[var(--d-bg)] px-2.5 py-2 hover:border-[var(--d-border-strong)] transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ProviderMark provider={bridge.provider} className="w-3.5 h-3.5 text-[var(--d-text)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-medium text-[var(--d-text)] truncate">{bridge.name}</div>
+                        <div className="font-mono text-[10px] text-[var(--d-muted)] truncate">
+                          {bridge.environment.name}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`font-mono text-[10px] shrink-0 ${
+                        bridge.lastSyncStatus === 'ERROR'
+                          ? 'text-red-400'
+                          : bridge.lastSyncStatus === 'SYNCED'
+                          ? 'text-[var(--d-accent)]'
+                          : 'text-[var(--d-muted)]'
+                      }`}
+                    >
+                      {bridge.lastSyncStatus.toLowerCase()}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

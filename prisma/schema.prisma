@@ -152,6 +152,7 @@ model Project {
   members       ProjectMember[]
   serviceTokens ServiceToken[]
   invites       Invite[]
+  integrations  PlatformIntegration[]
 }
 
 model ProjectMember {
@@ -201,8 +202,52 @@ model Environment {
   secrets         Secret[]
   serviceTokens   ServiceToken[]
   memberGrants    EnvironmentMemberGrant[]
+  integrations    PlatformIntegration[]
 
   @@unique([projectId, name])
+  @@unique([id, projectId])
+}
+
+enum IntegrationProvider {
+  vercel
+  render
+}
+
+enum IntegrationSyncStatus {
+  IDLE
+  SYNCED
+  ERROR
+}
+
+model PlatformIntegration {
+  id                String                @id @default(uuid())
+  projectId         String
+  environmentId     String
+  provider          IntegrationProvider
+  name              String
+  externalProjectId String
+  externalTeamId    String?
+  externalTargets   String[]              @default([])
+  encryptedToken    String
+  tokenNonce        String
+  tokenAuthTag      String
+  tokenAad          String
+  kekVersion        String
+  autoSync          Boolean               @default(true)
+  pruneMissing      Boolean               @default(false)
+  managedKeys       String[]              @default([])
+  syncLeaseId       String?
+  syncLeaseUntil    DateTime?
+  lastSyncedAt      DateTime?
+  lastSyncStatus    IntegrationSyncStatus @default(IDLE)
+  lastSyncError     String?               @db.VarChar(160)
+  createdById       String
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  project           Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  environment       Environment           @relation(fields: [environmentId, projectId], references: [id, projectId], onDelete: Cascade)
+
+  @@index([projectId, environmentId, autoSync])
 }
 
 // Explicit per-environment grant for DEVELOPER access to protected environments (P0.5)

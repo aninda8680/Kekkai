@@ -26,6 +26,7 @@ import {
 import { getActiveKekVersion } from '../crypto/kek';
 import { encryptValue, decryptValue } from '../crypto/envelope';
 import { getOrCreateProjectDek } from '../crypto/project-dek';
+import { triggerAutoSyncForEnvironment } from '../services/integrations/syncRunner';
 
 const PushSchema = z.object({
   environmentId: z.string().uuid(),
@@ -292,6 +293,9 @@ export const syncPush = async (req: AuthRequest, res: Response) => {
     for (const v of activeVersionByKey.values()) totalVersions += v;
     const revision = `${activeVersionByKey.size}.${totalVersions}`;
 
+    if (diff.some(({ status }) => status !== 'unchanged')) {
+      void triggerAutoSyncForEnvironment(projectId, environmentId, req.user!.id);
+    }
     return res.json({ diff, results, revision });
   } finally {
     dek.fill(0);

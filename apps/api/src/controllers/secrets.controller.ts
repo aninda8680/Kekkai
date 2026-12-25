@@ -25,6 +25,7 @@ import {
 import { getActiveKekVersion } from '../crypto/kek';
 import { encryptValue, decryptValue, buildSecretAad } from '../crypto/envelope';
 import { getOrCreateProjectDek } from '../crypto/project-dek';
+import { triggerAutoSyncForEnvironment } from '../services/integrations/syncRunner';
 
 // ─── Input Schemas ────────────────────────────────────────────────────────
 
@@ -239,6 +240,7 @@ export const upsertSecret = async (req: AuthRequest, res: Response) => {
     environmentId,
   });
 
+  void triggerAutoSyncForEnvironment(resolvedProjectId, environmentId, req.user!.id);
   return res.status(lastVersion ? 200 : 201).json({
     id: secret.id,
     key: secret.key,
@@ -281,6 +283,7 @@ export const deleteSecret = async (req: AuthRequest, res: Response) => {
     environmentId: secret.environmentId,
   });
 
+  void triggerAutoSyncForEnvironment(resolvedProjectId, secret.environmentId, req.user!.id);
   return res.json({ message: 'Secret deleted' });
 };
 
@@ -327,6 +330,7 @@ export const restoreSecret = async (req: AuthRequest, res: Response) => {
     environmentId: envId,
   });
 
+  if (resolvedProjectId) void triggerAutoSyncForEnvironment(resolvedProjectId, envId, req.user!.id);
   return res.json({ message: 'Secret restored successfully', key: secret.key, id: secret.id });
 };
 
@@ -463,5 +467,6 @@ export const rollbackSecret = async (req: AuthRequest, res: Response) => {
     });
   }, { maxWait: 10000, timeout: 30000 });
 
+  void triggerAutoSyncForEnvironment(resolvedProjectId, secret.environmentId, req.user!.id);
   return res.json({ key: secret.key, newVersion: nextVersion, rolledBackTo: version });
 };

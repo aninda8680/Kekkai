@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CloudBridgesShowcase } from "@/components/marketing/CloudBridgesShowcase";
 import { CopyPill } from "@/components/marketing/CopyPill";
 import { DashboardPreview } from "@/components/marketing/DashboardPreview";
 import { EnvironmentPerimeter } from "@/components/marketing/EnvironmentPerimeter";
@@ -158,6 +159,11 @@ export default function Home() {
         {/* ── Environment isolation ───────────────────────────────────── */}
         <div className="section-border">
           <EnvironmentPerimeter />
+        </div>
+
+        {/* ── Cloud Secret Bridges (Vercel & Render) ──────────────────── */}
+        <div className="section-border">
+          <CloudBridgesShowcase />
         </div>
 
         {/* ── Security model ───────────────────────────────────────────── */}

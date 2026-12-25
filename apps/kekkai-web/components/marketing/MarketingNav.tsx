@@ -1,8 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const sectionLinks = [
@@ -12,7 +10,6 @@ const sectionLinks = [
 ];
 
 export function MarketingNav() {
-  const onArchitecturePage = usePathname() === "/working";
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -30,13 +27,6 @@ export function MarketingNav() {
 
         <div className="hidden items-center gap-7 font-mono text-xs text-[#8A8A8F] md:flex">
           {sectionLinks.map(({ href, label }) => <Link key={href} href={href}>{label}</Link>)}
-          <Link
-            href="/working"
-            aria-current={onArchitecturePage ? "page" : undefined}
-            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 transition-colors ${onArchitecturePage ? "border-[#7CFFB2]/40 bg-[#7CFFB2]/10 text-[#7CFFB2]" : "border-white/[.14] bg-white/[.04] text-[#EDEDED] hover:border-white/[.3]"}`}
-          >
-            Architecture <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-          </Link>
         </div>
 
         <div className="flex items-center gap-3 font-mono text-xs">
@@ -71,14 +61,6 @@ export function MarketingNav() {
             {sectionLinks.map(({ href, label }) => (
               <Link key={href} href={href} className="py-2" onClick={() => setMenuOpen(false)}>{label}</Link>
             ))}
-            <Link
-              href="/working"
-              aria-current={onArchitecturePage ? "page" : undefined}
-              className={`mt-2 inline-flex w-fit items-center gap-2 rounded border px-3 py-2 ${onArchitecturePage ? "border-[#7CFFB2]/40 bg-[#7CFFB2]/10 text-[#7CFFB2]" : "border-white/[.14] bg-white/[.04]"}`}
-              onClick={() => setMenuOpen(false)}
-            >
-              Architecture <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-            </Link>
             <Link href="/login" className="py-2 sm:hidden" onClick={() => setMenuOpen(false)}>Sign in</Link>
           </div>
         </div>

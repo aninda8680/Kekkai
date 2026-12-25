@@ -26,6 +26,9 @@ import {
 import { listSecrets, upsertSecret, deleteSecret, revealSecret, getSecretHistory, rollbackSecret, restoreSecret } from '../controllers/secrets.controller';
 import { requireAuth, requireCliToken } from '../middleware/auth';
 import { revealLimiter, generalLimiter } from '../middleware/rateLimiter';
+import {
+  createIntegration, deleteIntegration, listIntegrations, syncIntegration, updateIntegration,
+} from '../controllers/integrations.controller';
 
 const router = Router();
 
@@ -39,6 +42,12 @@ router.get('/:projectId/check-access', checkProjectAccess);
 router.get('/:projectId', getProject);
 router.patch('/:projectId', updateProject);
 router.delete('/:projectId', deleteProject);
+
+router.get('/:projectId/integrations', listIntegrations);
+router.post('/:projectId/integrations', createIntegration);
+router.post('/:projectId/integrations/:integrationId/sync', syncIntegration);
+router.patch('/:projectId/integrations/:integrationId', updateIntegration);
+router.delete('/:projectId/integrations/:integrationId', deleteIntegration);
 
 // ── Invites ──
 router.post('/:projectId/invites', createInviteHandler);

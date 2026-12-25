@@ -535,6 +535,107 @@ export async function revokeServiceToken(projectId: string, tokenId: string) {
   return { success: true };
 }
 
+export type IntegrationTarget = 'production' | 'preview' | 'development';
+
+export interface IntegrationMetadata {
+  id: string;
+  name: string;
+  provider: 'vercel' | 'render';
+  environmentId: string;
+  environment: { name: string };
+  externalProjectId: string;
+  externalTeamId: string | null;
+  externalTargets: IntegrationTarget[];
+  autoSync: boolean;
+  pruneMissing: boolean;
+  lastSyncedAt: string | null;
+  lastSyncStatus: 'IDLE' | 'SYNCED' | 'ERROR';
+  lastSyncError: string | null;
+  updatedAt: string;
+}
+
+type IntegrationPatch = Partial<Pick<IntegrationMetadata, 'autoSync' | 'pruneMissing' | 'externalTargets'>>;
+
+function integrationMetadata(data: IntegrationMetadata): IntegrationMetadata {
+  const {
+    id, name, provider, environmentId, environment, externalProjectId, externalTeamId, externalTargets,
+    autoSync, pruneMissing, lastSyncedAt, lastSyncStatus, lastSyncError, updatedAt,
+  } = data;
+  return {
+    id, name, provider, environmentId, environment: { name: environment.name }, externalProjectId, externalTeamId,
+    externalTargets, autoSync, pruneMissing, lastSyncedAt, lastSyncStatus, lastSyncError, updatedAt,
+  };
+}
+
+export async function getIntegrations(projectId: string): Promise<IntegrationMetadata[] | null> {
+  const data = await apiGet(`/projects/${encodeURIComponent(projectId)}/integrations`);
+  return Array.isArray(data) ? data.map(integrationMetadata) : null;
+}
+
+async function integrationRequest(projectId: string, method: string, path = '', body?: object) {
+  const token = await getToken();
+  if (!token) redirect('/login');
+
+  let response: Response;
+  try {
+    response = await apiFetch(`/api/projects/${encodeURIComponent(projectId)}/integrations${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+      redirect: 'error',
+    });
+  } catch {
+    return { error: 'Could not reach CLOAK-ENV.' };
+  }
+  if (response.status === 401) redirect('/login');
+  if (response.status === 403) return { error: 'You need project owner or admin access.' };
+  if (response.status === 409) return { error: 'A sync is running. Try again once it finishes.' };
+  if (response.status === 502) return { error: 'Could not verify the provider connection. Check the ID and API credential.' };
+  if (response.status === 400) return { error: 'Check the integration settings and try again.' };
+  if (!response.ok) return { error: 'The integration request failed.' };
+  return { response };
+}
+
+export async function createIntegration(projectId: string, form: FormData) {
+  const provider = form.get('provider');
+  const externalTeamId = form.get('externalTeamId');
+  const result = await integrationRequest(projectId, 'POST', '', {
+    provider,
+    name: form.get('name'),
+    externalProjectId: form.get('externalProjectId'),
+    environmentId: form.get('environmentId'),
+    autoSync: form.get('autoSync') === 'on',
+    pruneMissing: form.get('pruneMissing') === 'on',
+    // Forward the newly entered credential to the API once.
+    token: form.get('token'),
+    ...(provider === 'vercel' ? {
+      ...(externalTeamId ? { externalTeamId } : {}),
+      externalTargets: form.getAll('externalTargets'),
+    } : {}),
+  });
+  if (!result.response) return { error: result.error };
+  return { integration: integrationMetadata(await result.response.json()) };
+}
+
+export async function updateIntegration(projectId: string, id: string, patch: IntegrationPatch) {
+  const result = await integrationRequest(projectId, 'PATCH', `/${encodeURIComponent(id)}`, patch);
+  if (!result.response) return { error: result.error };
+  return { integration: integrationMetadata(await result.response.json()) };
+}
+
+export async function syncIntegration(projectId: string, id: string) {
+  const result = await integrationRequest(projectId, 'POST', `/${encodeURIComponent(id)}/sync`);
+  if (!result.response) return { error: result.error };
+  const { status, syncedCount, lastSyncedAt } = await result.response.json();
+  return { status: status as 'SYNCED' | 'ERROR', syncedCount: syncedCount as number, lastSyncedAt: lastSyncedAt as string | null };
+}
+
+export async function deleteIntegration(projectId: string, id: string) {
+  const result = await integrationRequest(projectId, 'DELETE', `/${encodeURIComponent(id)}`);
+  return result.response ? { success: true } : { error: result.error };
+}
+
 // ─── Team Invites & Members ────────────────────────────────────────────────
 
 export async function getInvitePreview(token: string) {

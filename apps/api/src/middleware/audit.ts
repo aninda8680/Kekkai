@@ -30,7 +30,10 @@ export interface AuditPayload {
   metadata?: Record<string, unknown>;
 }
 
-export function getIp(req: AuthRequest): string {
+type AuditNetwork = Pick<AuthRequest, 'headers'> & Partial<Pick<AuthRequest, 'socket'>>;
+type AuditActor = AuditNetwork & { user?: { id: string } };
+
+export function getIp(req: AuditNetwork): string {
   return (
     (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
     req.socket?.remoteAddress ||
@@ -38,7 +41,7 @@ export function getIp(req: AuthRequest): string {
   );
 }
 
-export function getTruncatedIp(req: AuthRequest): string {
+export function getTruncatedIp(req: AuditNetwork): string {
   const rawIp = getIp(req);
   if (rawIp.includes('.')) {
     const parts = rawIp.split('.');
@@ -86,7 +89,7 @@ export function computeAuditRowHash(
   return crypto.createHmac('sha256', hmacKey).update(canonicalString).digest('hex');
 }
 
-async function createAuditRow(req: AuthRequest, payload: AuditPayload, externalTx?: any): Promise<void> {
+async function createAuditRow(req: AuditActor, payload: AuditPayload, externalTx?: any): Promise<void> {
   if (!req.user?.id) throw new Error('Audit actor required');
 
   const chainScope = payload.projectId ? `project:${payload.projectId}` : 'global';
@@ -184,7 +187,7 @@ export function writeAuditLog(req: AuthRequest, payload: AuditPayload): void {
  *   catch { return res.status(500).json({ error: 'Audit failed — value not returned' }); }
  *   // only decrypt AFTER audit succeeds
  */
-export async function writeAuditLogTransactional(req: AuthRequest, payload: AuditPayload, tx?: any): Promise<void> {
+export async function writeAuditLogTransactional(req: AuditActor, payload: AuditPayload, tx?: any): Promise<void> {
   await createAuditRow(req, payload, tx);
 }
 

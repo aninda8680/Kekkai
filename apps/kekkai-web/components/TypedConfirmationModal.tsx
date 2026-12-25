@@ -9,6 +9,7 @@ interface TypedConfirmationModalProps {
   description: string;
   confirmText: string; // The exact text user must type
   actionLabel?: string;
+  warning?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -19,6 +20,7 @@ export function TypedConfirmationModal({
   description,
   confirmText,
   actionLabel = 'Confirm',
+  warning = 'This action is irreversible and immediately invalidates active sessions or credentials.',
   onConfirm,
   onCancel
 }: TypedConfirmationModalProps) {
@@ -53,7 +55,7 @@ export function TypedConfirmationModal({
               
               <div className="mb-5 p-3 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-400">
                 <span className="font-medium block mb-0.5">Permanent action</span>
-                This action is irreversible and immediately invalidates active sessions or credentials.
+                {warning}
               </div>
 
               <form onSubmit={handleConfirm}>

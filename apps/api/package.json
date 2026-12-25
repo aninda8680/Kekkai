@@ -4,7 +4,7 @@
   "description": "CLOAK-ENV Backend API",
   "main": "dist/server.js",
   "scripts": {
-    "build": "tsc",
+    "build": "prisma generate --schema=../../prisma/schema.prisma && tsc -b --force",
     "start": "node dist/server.js",
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "clean": "rm -rf dist",

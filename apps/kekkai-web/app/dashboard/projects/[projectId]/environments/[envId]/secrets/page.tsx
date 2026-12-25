@@ -9,8 +9,9 @@
  */
 import React from "react";
 import Link from "next/link";
-import { getSecretsMetadata } from "@/app/actions";
+import { getSecretsMetadata, getIntegrations } from "@/app/actions";
 import { CopyCliButton } from "@/components/CopyCliButton";
+import { ProviderMark } from "@/components/ProviderMark";
 
 interface PageProps {
   params: Promise<{ envId: string; projectId: string }>;
@@ -18,7 +19,13 @@ interface PageProps {
 
 export default async function SecretsPage({ params }: PageProps) {
   const { projectId, envId } = await params;
-  const { secrets, environmentName, projectName } = await getSecretsMetadata(projectId, envId);
+  const [{ secrets, environmentName, projectName }, integrations] = await Promise.all([
+    getSecretsMetadata(projectId, envId),
+    getIntegrations(projectId).catch(() => null),
+  ]);
+  const envBridges = Array.isArray(integrations)
+    ? integrations.filter((item) => item.environmentId === envId)
+    : [];
 
   return (
     <div className="space-y-5">
@@ -47,6 +54,39 @@ export default async function SecretsPage({ params }: PageProps) {
           &larr; Project Overview
         </Link>
       </div>
+
+      {envBridges.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--d-border)] bg-[var(--d-surface)] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--d-muted)]">
+              Cloud Bridges
+            </span>
+            {envBridges.map((bridge) => (
+              <Link
+                key={bridge.id}
+                href={`/dashboard/projects/${projectId}/settings/integrations`}
+                className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                  bridge.lastSyncStatus === 'ERROR'
+                    ? 'border-red-500/30 bg-red-500/10 text-red-400'
+                    : 'border-[var(--d-accent-border)] bg-[var(--d-accent-soft)] text-[var(--d-accent)]'
+                }`}
+              >
+                <ProviderMark provider={bridge.provider} className="w-3 h-3" />
+                <span>{bridge.name}</span>
+                <span className="opacity-75">
+                  ({bridge.lastSyncStatus === 'ERROR' ? 'error' : bridge.autoSync ? 'auto-sync' : 'manual'})
+                </span>
+              </Link>
+            ))}
+          </div>
+          <Link
+            href={`/dashboard/projects/${projectId}/settings/integrations`}
+            className="font-mono text-[11px] text-[var(--d-muted)] hover:text-[var(--d-accent)] transition-colors"
+          >
+            Manage bridges &rarr;
+          </Link>
+        </div>
+      )}
 
       {/* Secrets table */}
       {secrets.length === 0 ? (

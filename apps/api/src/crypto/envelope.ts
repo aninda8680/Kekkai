@@ -48,18 +48,29 @@ export function generateDek(): Buffer {
   return crypto.randomBytes(KEY_BYTES);
 }
 
+function validateDek(dek: Buffer): void {
+  if (dek.length !== KEY_BYTES) throw new Error(`DEK must be ${KEY_BYTES} bytes`);
+}
+
 /**
  * Encrypt a plaintext value with AES-256-GCM + AAD.
  * aadCtx is strictly mandatory.
  */
 export function encryptValue(dek: Buffer, plaintext: string, aadCtx: SecretAad): EncryptedBlob {
-  if (dek.length !== KEY_BYTES) throw new Error(`DEK must be ${KEY_BYTES} bytes`);
+  validateDek(dek);
   if (!aadCtx) throw new Error('SecretAad context is mandatory for encryptValue');
+  return encrypt(dek, plaintext, buildSecretAad(aadCtx));
+}
 
+export function encryptWithAad(dek: Buffer, plaintext: string, aadBytes: Buffer): EncryptedBlob & { aad: string } {
+  validateDek(dek);
+  return encrypt(dek, plaintext, aadBytes);
+}
+
+function encrypt(dek: Buffer, plaintext: string, aadBytes: Buffer): EncryptedBlob & { aad: string } {
   const nonce = crypto.randomBytes(NONCE_BYTES);
   const cipher = crypto.createCipheriv('aes-256-gcm', dek, nonce);
 
-  const aadBytes = buildSecretAad(aadCtx);
   cipher.setAAD(aadBytes);
 
   const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
@@ -79,9 +90,17 @@ export function encryptValue(dek: Buffer, plaintext: string, aadCtx: SecretAad):
  * Fallback to stored blob.aad is strictly eliminated.
  */
 export function decryptValue(dek: Buffer, blob: EncryptedBlob, aadCtx: SecretAad): string {
-  if (dek.length !== KEY_BYTES) throw new Error(`DEK must be ${KEY_BYTES} bytes`);
+  validateDek(dek);
   if (!aadCtx) throw new Error('SecretAad context is mandatory for decryptValue');
+  return decrypt(dek, blob, buildSecretAad(aadCtx));
+}
 
+export function decryptWithAad(dek: Buffer, blob: EncryptedBlob, aadBytes: Buffer): string {
+  validateDek(dek);
+  return decrypt(dek, blob, aadBytes);
+}
+
+function decrypt(dek: Buffer, blob: EncryptedBlob, aadBytes: Buffer): string {
   const nonce = Buffer.from(blob.nonce, 'base64');
   const tag = Buffer.from(blob.authTag, 'base64');
   const ct = Buffer.from(blob.ciphertext, 'base64');
@@ -89,7 +108,7 @@ export function decryptValue(dek: Buffer, blob: EncryptedBlob, aadCtx: SecretAad
 
   const decipher = crypto.createDecipheriv('aes-256-gcm', dek, nonce);
   decipher.setAuthTag(tag);
-  decipher.setAAD(buildSecretAad(aadCtx));
+  decipher.setAAD(aadBytes);
 
   try {
     return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');

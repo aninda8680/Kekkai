@@ -219,6 +219,9 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
   if ((err as Error & { status?: number }).status === 413) {
     return res.status(413).json({ error: 'Request body too large' });
   }
+  if ((err as Error & { type?: string }).type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid request body' });
+  }
   logEvent('error', 'unhandled_request_error', {
     method: req.method,
     path: req.path,

@@ -16,7 +16,7 @@
     "kekkai": "dist/index.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -b --force",
     "dev": "tsc --watch",
     "clean": "node -e \"const fs=require('node:fs'); fs.rmSync('dist',{recursive:true,force:true}); fs.rmSync('tsconfig.tsbuildinfo',{force:true});\"",
     "test": "node --test __tests__/cli-help-and-flags.test.mjs __tests__/cli-cross-platform.test.mjs",

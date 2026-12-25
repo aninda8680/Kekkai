@@ -103,7 +103,15 @@ export default async function ProjectAuditPage({
                       {formatTimestamp(log.createdAt || log.timestamp)}
                     </td>
                     <td className="px-4 py-3">
-                      <span className="bg-[var(--d-accent-soft)] border border-[var(--d-accent-border)] text-[var(--d-accent)] px-2 py-0.5 rounded uppercase text-[10px]">
+                      <span
+                        className={`px-2 py-0.5 rounded border uppercase text-[10px] ${
+                          log.action?.includes('DELETED') || log.action?.includes('REVOKED')
+                            ? 'bg-red-500/10 border-red-500/30 text-red-400'
+                            : log.action?.startsWith('INTEGRATION_')
+                            ? 'bg-[var(--d-accent-soft)] border-[var(--d-accent-border)] text-[var(--d-accent)]'
+                            : 'bg-[var(--d-elevated)] border-[var(--d-border)] text-[var(--d-text)]'
+                        }`}
+                      >
                         {log.action}
                       </span>
                     </td>

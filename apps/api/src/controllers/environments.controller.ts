@@ -10,6 +10,7 @@ import { getProjectMembership, ROLES_THAT_CAN_WRITE, canAccessEnvironmentSecrets
 import { writeAuditLog, writeAuditLogTransactional } from '../middleware/audit';
 import { unwrapDek, wrapDek, getActiveKekVersion } from '../crypto/kek';
 import { generateDek, encryptValue, decryptValue } from '../crypto/envelope';
+import { triggerAutoSyncForEnvironment } from '../services/integrations/syncRunner';
 
 const CreateEnvSchema = z.object({
   name: z.string().min(1).max(64).regex(/^[a-z0-9_-]+$/, 'Environment names must be lowercase'),
@@ -282,6 +283,7 @@ export const cloneEnvironment = async (req: AuthRequest, res: Response) => {
     );
   }, { maxWait: 10000, timeout: 30000 });
 
+    if (cloned > 0) void triggerAutoSyncForEnvironment(projectId, targetEnvId, req.user!.id);
     return res.json({ cloned, targetEnvId });
   } finally {
     dek.fill(0);
