@@ -285,9 +285,15 @@ test('Java 17 receives injected secrets via System.getenv and propagates exit co
   expect(res.stdout).toContain('hello world|managed-secret-wins|$VAR & | ; =');
 });
 
-test('Native shell (PowerShell on win32) receives injected secrets without creating .env', async () => {
+const nativeShell = process.platform === 'win32' ? 'PowerShell' : 'POSIX sh';
+
+test(`Native shell (${nativeShell}) receives injected secrets without creating .env`, async () => {
+  // Exercise the actual native shell on this runner instead of requiring Windows PowerShell on Linux/macOS.
+  const shellArgs = process.platform === 'win32'
+    ? ['powershell.exe', '-NoProfile', '-Command', 'Write-Output "$env:SIMPLE_KEY|$env:CONFLICT_KEY"']
+    : ['sh', '-c', 'printf "%s|%s\\n" "$SIMPLE_KEY" "$CONFLICT_KEY"'];
   const res = await runCli(
-    ['run', '--', 'powershell.exe', '-NoProfile', '-Command', 'Write-Output "$env:SIMPLE_KEY|$env:CONFLICT_KEY"'],
+    ['run', '--', ...shellArgs],
     workDirA,
     { CONFLICT_KEY: 'parent-env-value' }
   );
