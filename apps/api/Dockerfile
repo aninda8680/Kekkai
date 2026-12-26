@@ -7,7 +7,7 @@ FROM node:22.23.5-alpine3.24 AS builder
 WORKDIR /app
 
 # Install native dependencies required for native builds and Prisma
-RUN apk add --no-cache python3 make g++ libc6-compat openssl
+RUN apk upgrade --no-cache && apk add --no-cache python3 make g++ libc6-compat openssl
 
 # Copy monorepo manifests
 COPY package.json package-lock.json tsconfig.base.json prisma.config.ts ./
@@ -40,7 +40,7 @@ ENV NODE_ENV=production
 ENV PORT=4000
 
 # Install runtime dependencies for Prisma engine and healthcheck
-RUN apk add --no-cache openssl libc6-compat wget
+RUN apk upgrade --no-cache && apk add --no-cache openssl libc6-compat wget
 
 # Copy monorepo manifests
 COPY package.json package-lock.json ./
@@ -50,8 +50,11 @@ COPY apps/kekkai-web/package.json ./apps/kekkai-web/
 COPY packages/cli/package.json ./packages/cli/
 
 # Install only the API's runtime workspaces. Prisma Client was generated in builder.
+# npm is needed for installation only. The runtime starts Node directly.
 RUN npm ci --omit=dev --workspace=@cloak-env/api --workspace=cloak-env-shared --include-workspace-root=false --no-audit --no-fund && \
-    npm cache clean --force
+    npm cache clean --force && \
+    rm -rf /usr/local/lib/node_modules/npm && \
+    rm -f /usr/local/bin/npm /usr/local/bin/npx
 
 # Copy built artifacts from builder stage
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
@@ -62,6 +65,11 @@ COPY --from=builder /app/apps/api/dist ./apps/api/dist
 RUN chown -R node:node /app
 
 USER node
+
+# Verify the stripped runtime can load its native and generated dependencies.
+RUN test ! -e /usr/local/lib/node_modules/npm && \
+    ! command -v npm && ! command -v npx && \
+    node -e 'require("argon2"); require("@prisma/client");'
 
 EXPOSE 4000
 
